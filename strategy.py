@@ -16,6 +16,7 @@ import indicators
 import trading
 import config
 import brief
+import virtual
 from config import SYMBOLS, AUTO_TRADE_ENABLED
 
 logger = logging.getLogger(__name__)
@@ -335,6 +336,9 @@ def compute_real_signal(candles, spot):
             "data_age_seconds": 0}
 
 
+_db_factory = None  # set in start_background_threads; used by the price poller
+
+
 # ─── Price Poller (runs every 15s) ──────────────────────────────────
 def price_poller():
     """Background thread — fetch all prices every 15 seconds via Yahoo Finance."""
@@ -355,6 +359,9 @@ def price_poller():
             shared_state["market_status"] = config.get_market_status()
             shared_state["last_update"] = config.get_ist_now().isoformat()
             shared_state["data_source"] = "YAHOO_FINANCE"
+
+            # Virtual accounts (1000% plan): stop-loss / target / 3:15 square-off
+            virtual.on_price(_db_factory, shared_state["spot"])
 
         except Exception as e:
             logger.error(f"Price poller error: {e}")
@@ -386,6 +393,9 @@ def indicator_poller(db_session_factory=None):
                 _update_orb(candles)
                 signal = compute_real_signal(candles, spot)
                 shared_state["real_signal"] = signal
+
+                # Virtual accounts (1000% plan): act on this new engine check
+                virtual.on_signal(db_session_factory, signal, spot, candles[-1][0])
 
                 if AUTO_TRADE_ENABLED and db_session_factory:
                     db = db_session_factory()
@@ -445,6 +455,8 @@ def start_background_threads(db_session_factory=None):
         return
 
     _thread_running = True
+    global _db_factory
+    _db_factory = db_session_factory
 
     t1 = threading.Thread(target=price_poller, daemon=True, name="price_poller")
     t1.start()

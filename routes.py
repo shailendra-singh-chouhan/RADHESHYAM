@@ -12,6 +12,7 @@ from models import Trade
 from strategy import shared_state
 import trading
 import brief
+import virtual
 from datetime import date
 from fastapi import HTTPException
 from config import AUTO_TRADE_ENABLED, MAX_DAILY_LOSS, get_ist_now
@@ -198,3 +199,10 @@ def brief_rebuild(day: str = None, db: Session = Depends(get_db)):
     if d > get_ist_now().date():
         raise HTTPException(status_code=400, detail="date is in the future")
     return brief.save_brief(db, d, brief.build_brief(db, d))
+
+
+# ─── Virtual accounts (1000% plan) ───────────────────────────────────
+@router.get("/api/virtual")
+def virtual_accounts(db: Session = Depends(get_db)):
+    """Virtual-money paper accounts, one per stage of the 1000% plan (read-only)."""
+    return virtual.summary(db, shared_state.get("spot", 0) or 0)

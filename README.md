@@ -138,3 +138,20 @@ Contents: NIFTY / BANKNIFTY / INDIA VIX day (Yahoo daily candles), paper P&L in 
 
 `GET /health` → `{"status": "ok", "db": "postgres" | "sqlite-fallback", "db_note": reason if fallback, "commit": deployed commit, "started": process start time IST}`.
 GitHub turns scheduled workflows off after 60 days without commits; if keep-awake stops, enable it again under Actions.
+
+## Virtual accounts — 1000% plan (आभासी खाते)
+
+Five **virtual-money** paper accounts, one per stage of the dashboard's 1000% Capital Growth Plan
+(₹10K, ₹25K, ₹60K, ₹1.5L, ₹4L starting balance, each with its stage target). They follow the GOAT PRO
+engine's NIFTY signal by themselves. Not real money, no broker, `AUTO_TRADE_ENABLED` stays off; educational only.
+
+| Rule | Value |
+| --- | --- |
+| Entry | New engine check LONG/SHORT with confidence ≥ 4, 09:30–15:00 IST, fresh candles only |
+| Size | (1% of balance) ÷ 30-point stop, in NIFTY units (1 unit = ₹1/point); the card shows the real-lot equivalent (lot 65) |
+| Exit | Stop 30 / target 50 points, opposite signal, or 15:15 square-off (checked every 15 s on the last price) |
+| Costs | ₹40 assumed per round trip |
+| Day limits | Loss limit 2% of the day's opening balance; Month 1–2 also stops after +1% ("Daily 1% compounding"); max 2 trades/day (Month 1–6) or 3 (Month 7–12) |
+| Not simulated yet | Expiry scalping, multi-market / Smart Money, commodity |
+
+`GET /api/virtual` returns the accounts, recent trades and rules. Set `VIRTUAL_TRADING=false` in Render to switch it off.
