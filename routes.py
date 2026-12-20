@@ -41,7 +41,10 @@ def serve_dashboard():
 @router.api_route("/health", methods=["GET", "HEAD"])
 def health():
     import database
-    return {"status": "ok", "db": database.DB_MODE}
+    body = {"status": "ok", "db": database.DB_MODE}
+    if database.DB_NOTE:
+        body["db_note"] = database.DB_NOTE
+    return body
 
 
 @router.api_route("/api/data", methods=["GET", "HEAD"])
