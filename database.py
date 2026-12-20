@@ -11,6 +11,14 @@ logger = logging.getLogger(__name__)
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/goatpro")
 
+# SQLAlchemy 2.1+ uses the psycopg (v3) driver by default. Name it explicitly,
+# so the app never depends on that default again (Render gives postgres:// or
+# postgresql://). Missing driver = "No module named 'psycopg'" crash at startup.
+for _prefix in ("postgres://", "postgresql://"):
+    if DATABASE_URL.startswith(_prefix):
+        DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len(_prefix):]
+        break
+
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
