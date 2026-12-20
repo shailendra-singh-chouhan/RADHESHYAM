@@ -205,4 +205,4 @@ def brief_rebuild(day: str = None, db: Session = Depends(get_db)):
 @router.get("/api/virtual")
 def virtual_accounts(db: Session = Depends(get_db)):
     """Virtual-money paper accounts, one per stage of the 1000% plan (read-only)."""
-    return virtual.summary(db, shared_state.get("spot", 0) or 0)
+    return virtual.summary(db, shared_state.get("spot", 0) or 0, shared_state.get("vix"))

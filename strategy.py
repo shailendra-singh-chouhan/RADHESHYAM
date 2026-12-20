@@ -361,7 +361,7 @@ def price_poller():
             shared_state["data_source"] = "YAHOO_FINANCE"
 
             # Virtual accounts (1000% plan): stop-loss / target / 3:15 square-off
-            virtual.on_price(_db_factory, shared_state["spot"])
+            virtual.on_price(_db_factory, shared_state["spot"], vix=shared_state.get("vix"))
 
         except Exception as e:
             logger.error(f"Price poller error: {e}")
@@ -395,7 +395,7 @@ def indicator_poller(db_session_factory=None):
                 shared_state["real_signal"] = signal
 
                 # Virtual accounts (1000% plan): act on this new engine check
-                virtual.on_signal(db_session_factory, signal, spot, candles[-1][0])
+                virtual.on_signal(db_session_factory, signal, spot, candles, vix=shared_state.get("vix"))
 
                 if AUTO_TRADE_ENABLED and db_session_factory:
                     db = db_session_factory()

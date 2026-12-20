@@ -48,35 +48,48 @@ class DailyBrief(Base):
 
 class VirtualAccount(Base):
     """One virtual-money account per stage of the 1000% plan. Money is not real."""
-    __tablename__ = "virtual_accounts"
+    __tablename__ = "virtual_accounts_v2"
 
     id = Column(Integer, primary_key=True, index=True)
     key = Column(String(10), nullable=False, unique=True, index=True)   # m1, m3, m5, m7, m10
     start_capital = Column(Float, nullable=False)
-    equity = Column(Float, nullable=False)          # closed-trade balance (₹, virtual)
+    equity = Column(Float, nullable=False)          # cash balance after closed trades (₹, virtual)
     peak_equity = Column(Float, nullable=False)
     max_drawdown_pct = Column(Float, default=0.0)
     day = Column(Date, nullable=True)               # IST day the counters below belong to
     day_start_equity = Column(Float, nullable=True)
     day_trades = Column(Integer, default=0)
-    day_stop = Column(String(20), nullable=True)    # why entries stopped today: goal / loss / count
+    day_losses = Column(Integer, default=0)
+    day_stop = Column(String(20), nullable=True)    # why entries stopped today
+    note = Column(String(40), nullable=True)        # last reason a signal was skipped (e.g. not enough cash)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
 class VirtualTrade(Base):
-    __tablename__ = "virtual_trades"
+    """A virtual NIFTY weekly ATM option buy (CE on LONG, PE on SHORT)."""
+    __tablename__ = "virtual_trades_v2"
 
     id = Column(Integer, primary_key=True, index=True)
     account_key = Column(String(10), nullable=False, index=True)
-    direction = Column(String(10), nullable=False)  # LONG or SHORT
-    qty = Column(Integer, nullable=False)           # NIFTY units (1 unit = ₹1 per point)
-    entry_price = Column(Float, nullable=False)
-    sl = Column(Float, nullable=False)
-    target = Column(Float, nullable=False)
+    direction = Column(String(10), nullable=False)  # LONG or SHORT (engine signal)
+    opt_type = Column(String(2), nullable=False)    # CE or PE
+    strike = Column(Integer, nullable=False)
+    expiry = Column(Date, nullable=False)
+    lots = Column(Integer, nullable=False)
+    qty = Column(Integer, nullable=False)           # lots x lot size
+    iv = Column(Float, nullable=False)              # % used for pricing (India VIX)
+    atr = Column(Float, nullable=False)             # NIFTY ATR (5-min) at entry, points
+    risk_pts = Column(Float, nullable=False)        # 1R on NIFTY, points
+    entry_index = Column(Float, nullable=False)
+    entry_premium = Column(Float, nullable=False)
+    stop_index = Column(Float, nullable=False)      # moves: breakeven, then ATR trail
+    best_index = Column(Float, nullable=False)
+    risk_rs = Column(Float, nullable=False)         # planned loss if the first stop is hit
     entry_ts = Column(DateTime(timezone=True), nullable=False, index=True)
-    exit_price = Column(Float, nullable=True)
+    exit_index = Column(Float, nullable=True)
+    exit_premium = Column(Float, nullable=True)
     exit_ts = Column(DateTime(timezone=True), nullable=True)
-    exit_reason = Column(String(20), nullable=True) # target / sl / reverse / time / stale
-    cost_rs = Column(Float, default=0.0)
-    pnl_rs = Column(Float, nullable=True)           # after cost
+    exit_reason = Column(String(20), nullable=True) # sl / trail / reverse / time / stale
+    cost_rs = Column(Float, nullable=True)
+    pnl_rs = Column(Float, nullable=True)           # after costs
     status = Column(String(10), default="OPEN", index=True)  # OPEN or CLOSED

@@ -284,6 +284,7 @@
 <div class="card" id="vCard" style="margin-bottom:1rem;">
   <div class="card-title" style="margin-bottom:0.2rem;">🧪 <span id="vTitle">Virtual Accounts · 1000% Plan</span> <span class="tag tag-y" id="vTag">VIRTUAL ₹</span></div>
   <div class="card-sub" id="vRules">Loading…</div>
+  <div class="card-sub" id="vMarket" style="margin-top:0.3rem;"></div>
   <div class="v-list" id="vList"></div>
   <div class="card-sub" id="vRecentTitle" style="font-weight:700;color:var(--text);">--</div>
   <ul class="brief-obs" id="vRecent"></ul>
@@ -908,20 +909,24 @@ const VIRTUAL_POLL_MS = 60000;
 let _virtual = null;
 const V_TXT = {
   en: { title: 'Virtual Accounts · 1000% Plan', tag: 'VIRTUAL ₹',
-        rules: r => `Same GOAT PRO engine for all · risk ${r.risk_pct}% of balance per trade · SL ${r.sl_points} / target ${r.target_points} pts · daily loss limit ${r.daily_loss_pct}% · no cap on number of trades · cost ₹${r.cost_rs}/trade · entries ${r.entry_from}–${r.entry_until}, square-off ${r.square_off}`,
-        trades: 'Trades', win: 'Win', today: 'Today', dd: 'Max DD', next: 'Next size', units: 'units', lot: 'lot',
-        below: '⚠️ below 1 real lot (' , belowEnd: ' units)', recent: '📒 Recent virtual trades', open: 'OPEN', live: 'live',
-        none: 'No virtual trades yet — they start by themselves when the engine gives a LONG/SHORT signal in market hours.',
+        rules: r => `NIFTY weekly ATM option buy (LONG → CE, SHORT → PE) · price: Black-Scholes + India VIX (estimate) · stop ${r.sl_atr_mult}×ATR(${r.atr_minutes}-min) on NIFTY, breakeven at +${r.breakeven_at_r}R, then ATR trailing · no fixed target · aim ${r.risk_pct}% risk, at least 1 lot · done for the day after ${r.max_losses_per_day} losses · no cap on trades · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · entries ${r.entry_from}–${r.entry_until}, square-off ${r.square_off}`,
+        market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' pts' : '--'} · expiry ${m.expiry || '--'}`,
+        trades: 'Trades', win: 'Win', today: 'Today', losses: 'losses', dd: 'Max DD', next: 'Next trade', lot: 'lot',
+        prem: 'premium', risk: 'risk', bigRisk: p => `⚠️ 1 lot = ${p}% risk (more than 1%) — small balance`,
+        stop: 'stop (NIFTY)', trailing: 'trailing', live: 'live', open: 'OPEN',
+        recent: '📒 Recent virtual trades', none: 'No virtual trades yet — they start by themselves when the engine gives a LONG/SHORT signal in market hours.',
         off: 'Virtual trading is switched off on the server.', err: '⚠️ Virtual accounts could not be loaded yet.' },
   hi: { title: 'आभासी खाते · 1000% योजना', tag: 'आभासी ₹',
-        rules: r => `सभी खातों में वही GOAT PRO engine · हर सौदे में बैलेंस का ${r.risk_pct}% जोखिम · SL ${r.sl_points} / लक्ष्य ${r.target_points} अंक · रोज़ की हानि-सीमा ${r.daily_loss_pct}% · सौदों की गिनती पर कोई सीमा नहीं · खर्च ₹${r.cost_rs}/सौदा · प्रवेश ${r.entry_from}–${r.entry_until}, ${r.square_off} पर सब बंद`,
-        trades: 'सौदे', win: 'जीत', today: 'आज', dd: 'अधिकतम गिरावट', next: 'अगला आकार', units: 'यूनिट', lot: 'लॉट',
-        below: '⚠️ 1 असली लॉट (', belowEnd: ' यूनिट) से कम', recent: '📒 हाल के आभासी सौदे', open: 'खुला', live: 'अभी',
-        none: 'अभी कोई आभासी सौदा नहीं — बाज़ार-समय में engine के LONG/SHORT संकेत पर ये अपने-आप शुरू होंगे।',
+        rules: r => `NIFTY साप्ताहिक ATM ऑप्शन ख़रीद (LONG → CE, SHORT → PE) · भाव: Black-Scholes + India VIX (अनुमान) · स्टॉप NIFTY पर ${r.sl_atr_mult}×ATR (${r.atr_minutes} मिनट), +${r.breakeven_at_r}R पर ब्रेकइवन, फिर ATR ट्रेलिंग · तय लक्ष्य नहीं · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · दिन में ${r.max_losses_per_day} हार पर उस दिन बंद · सौदों की गिनती पर सीमा नहीं · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · प्रवेश ${r.entry_from}–${r.entry_until}, ${r.square_off} पर सब बंद`,
+        market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' अंक' : '--'} · एक्सपायरी ${m.expiry || '--'}`,
+        trades: 'सौदे', win: 'जीत', today: 'आज', losses: 'हार', dd: 'अधिकतम गिरावट', next: 'अगला सौदा', lot: 'लॉट',
+        prem: 'प्रीमियम', risk: 'जोखिम', bigRisk: p => `⚠️ 1 लॉट = ${p}% जोखिम (1% से ज़्यादा) — बैलेंस छोटा है`,
+        stop: 'स्टॉप (NIFTY)', trailing: 'ट्रेलिंग', live: 'अभी', open: 'खुला',
+        recent: '📒 हाल के आभासी सौदे', none: 'अभी कोई आभासी सौदा नहीं — बाज़ार-समय में engine के LONG/SHORT संकेत पर ये अपने-आप शुरू होंगे।',
         off: 'सर्वर पर आभासी ट्रेडिंग बंद है।', err: '⚠️ आभासी खाते अभी लोड नहीं हुए।' },
 };
 const rs = (v, d = 0) => (v < 0 ? '−' : '') + '₹' + fmt.n(Math.abs(v), d);
-const sgn = v => (v > 0 ? '+' : '') ;
+const sgn = v => (v > 0 ? '+' : '');
 
 function _el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -937,6 +942,7 @@ function renderVirtual() {
   const v = _virtual;
   if (!v) return;
   setText('vRules', v.enabled ? T.rules(v.rules) : T.off);
+  setText('vMarket', v.market ? '📡 ' + T.market(v.market) : '');
   const list = document.getElementById('vList');
   if (list) {
     list.replaceChildren();
@@ -952,15 +958,22 @@ function renderVirtual() {
       const bar = _el('div', 'v-bar'); const fill = _el('div'); fill.style.width = a.progress_pct + '%'; bar.append(fill);
       box.append(bar);
       box.append(_el('div', 'v-meta',
-        `${T.trades} ${a.trades} · ${T.win} ${a.win_rate != null ? Math.round(a.win_rate) + '%' : '—'} · ${T.today} ${sgn(a.today_pnl_rs)}${rs(a.today_pnl_rs, 0)} (${a.today_trades}${a.max_trades ? '/' + a.max_trades : ''}) · ${T.dd} ${a.max_drawdown_pct.toFixed(1)}%`));
-      box.append(_el('div', 'v-meta', `${T.next}: ${a.next_qty} ${T.units} (${a.next_lots} ${T.lot})`));
-      if (a.next_qty < v.lot_size) box.append(_el('div', 'v-note dim', T.below + v.lot_size + T.belowEnd));
+        `${T.trades} ${a.trades} · ${T.win} ${a.win_rate != null ? Math.round(a.win_rate) + '%' : '—'} · ${T.today} ${sgn(a.today_pnl_rs)}${rs(a.today_pnl_rs, 0)} (${a.today_trades}, ${a.today_losses} ${T.losses}) · ${T.dd} ${a.max_drawdown_pct.toFixed(1)}%`));
+      const n = a.next;
+      if (n && n.lots > 0) {
+        box.append(_el('div', 'v-meta', `${T.next}: ~${n.lots} ${T.lot} · ${T.prem} ₹${fmt.n(n.premium, 1)} · ${T.risk} ${rs(n.risk_rs, 0)} (${n.risk_pct}%)`));
+        if (n.risk_pct > 1.5) box.append(_el('div', 'v-note dim', T.bigRisk(n.risk_pct)));
+      } else if (n && n.why) {
+        box.append(_el('div', 'v-note', '⛔ ' + (n.why[L] || n.why.en)));
+      }
       if (a.open) {
         const o = a.open;
         const live = o.live_pnl_rs != null ? ` · ${T.live} ${sgn(o.live_pnl_rs)}${rs(o.live_pnl_rs, 0)}` : '';
-        box.append(_el('div', 'v-open', `${o.direction === 'LONG' ? '🟢' : '🔴'} ${T.open}: ${o.direction} ${o.qty} @ ${fmt.n(o.entry, 2)} · SL ${fmt.n(o.sl, 0)} · T ${fmt.n(o.target, 0)}${live}`));
+        const prem = `₹${fmt.n(o.entry_premium, 1)}${o.live_premium != null ? ' → ₹' + fmt.n(o.live_premium, 1) : ''}`;
+        box.append(_el('div', 'v-open', `${o.direction === 'LONG' ? '🟢' : '🔴'} ${T.open}: ${o.name} × ${o.lots} ${T.lot} · ${prem} · ${T.stop} ${fmt.n(o.stop_index, 0)}${o.trailing ? ' (' + T.trailing + ')' : ''}${live}`));
       }
       if (a.day_stop_text) box.append(_el('div', 'v-note', '⛔ ' + (a.day_stop_text[L] || a.day_stop_text.en)));
+      if (a.note_text && !(n && n.why)) box.append(_el('div', 'v-note', '⛔ ' + (a.note_text[L] || a.note_text.en)));
       if (a.not_simulated && a.not_simulated[L]) box.append(_el('div', 'v-note dim', 'ℹ️ ' + a.not_simulated[L]));
       list.append(box);
     });
@@ -973,7 +986,7 @@ function renderVirtual() {
     if (!rec.length) ul.append(_el('li', null, T.none));
     rec.forEach(t => {
       const res = t.status === 'OPEN' ? T.open : (sgn(t.pnl_rs) + rs(t.pnl_rs, 0) + (t.reason ? ' · ' + (t.reason[L] || t.reason.en) : ''));
-      ul.append(_el('li', null, `${t.entry_time || ''} · ${t.stage} · ${t.direction} ${t.qty} @ ${fmt.n(t.entry, 0)}${t.exit != null ? ' → ' + fmt.n(t.exit, 0) : ''} · ${res}`));
+      ul.append(_el('li', null, `${t.entry_time || ''} · ${t.stage} · ${t.name} × ${t.lots} · ₹${fmt.n(t.entry_premium, 1)}${t.exit_premium != null ? ' → ₹' + fmt.n(t.exit_premium, 1) : ''} · ${res}`));
     });
   }
   setText('vDisclaimer', (v.disclaimer && v.disclaimer[L]) || '');

@@ -141,17 +141,23 @@ GitHub turns scheduled workflows off after 60 days without commits; if keep-awak
 
 ## Virtual accounts — 1000% plan (आभासी खाते)
 
-Five **virtual-money** paper accounts, one per stage of the dashboard's 1000% Capital Growth Plan
-(₹10K, ₹25K, ₹60K, ₹1.5L, ₹4L starting balance, each with its stage target). They follow the GOAT PRO
-engine's NIFTY signal by themselves. Not real money, no broker, `AUTO_TRADE_ENABLED` stays off; educational only.
+Five **virtual-money** accounts, one per stage of the dashboard's 1000% Capital Growth Plan
+(₹10K, ₹25K, ₹60K, ₹1.5L, ₹4L starting balance, each with its stage target). They trade the GOAT PRO
+engine's NIFTY signal by themselves, the way a retail trader practically can. Not real money, no broker,
+`AUTO_TRADE_ENABLED` stays off; educational only.
 
 | Rule | Value |
 | --- | --- |
-| Entry | New engine check LONG/SHORT with confidence ≥ 4, 09:30–15:00 IST, fresh candles only |
-| Size | (1% of balance) ÷ 30-point stop, in NIFTY units (1 unit = ₹1/point); the card shows the real-lot equivalent (lot 65) |
-| Exit | Stop 30 / target 50 points, opposite signal, or 15:15 square-off (checked every 15 s on the last price) |
-| Costs | ₹40 assumed per round trip |
-| Day limits | Loss limit 2% of the day's opening balance; Month 1–2 also stops after +1% ("Daily 1% compounding"). No cap on the number of trades |
-| Not simulated yet | Expiry scalping, multi-market / Smart Money, commodity |
+| Instrument | NIFTY weekly **ATM option buy** — CE on LONG, PE on SHORT, real lot size 65 |
+| Option price | Black-Scholes with India VIX as volatility, time to weekly expiry (Tuesday 15:30); 0.5-point slippage each side — an estimate |
+| Entry | New engine check LONG/SHORT with confidence ≥ 4, 09:30–14:45 IST, fresh candles only |
+| Stop | On NIFTY: 1.5 × ATR(14) of 5-min candles (15–80 points). At +1R → breakeven, then trails 1.5 × ATR behind the best price. No fixed target |
+| Exit | Stop / trailing stop, opposite signal, or 15:15 square-off (checked every 15 s) |
+| Size | Aim 1% of balance at risk; at least 1 lot when the cash allows (small balances risk more — shown on the card); never more than the cash in hand |
+| Costs | ₹40 brokerage per trade + 0.1% of turnover (estimate) |
+| Day limit | Done for the day after 3 losing trades. No cap on the number of trades |
+| Not simulated yet | Multi-market / Smart Money (Month 5–6), commodity (Month 7–9) |
 
-`GET /api/virtual` returns the accounts, recent trades and rules. Set `VIRTUAL_TRADING=false` in Render to switch it off.
+Tables: `virtual_accounts_v2`, `virtual_trades_v2` (the first, unused `virtual_accounts` / `virtual_trades` tables from
+the 30-point-stop version can be dropped). `GET /api/virtual` returns accounts, open trades, next-trade estimate,
+recent trades and rules. Set `VIRTUAL_TRADING=false` in Render to switch it off.
