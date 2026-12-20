@@ -40,7 +40,8 @@ def serve_dashboard():
 
 @router.api_route("/health", methods=["GET", "HEAD"])
 def health():
-    return {"status": "ok"}
+    import database
+    return {"status": "ok", "db": database.DB_MODE}
 
 
 @router.api_route("/api/data", methods=["GET", "HEAD"])

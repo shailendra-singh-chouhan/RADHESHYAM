@@ -17,15 +17,8 @@ services:
         sync: false
       - key: ANGEL_TOTP_SECRET
         sync: false
-      - fromDatabase:
-          name: GOAT_PRO
-          property: connectionString
-        key: DATABASE_URL
-
-databases:
-  - name: GOAT_PRO
-    databaseName: goat_pro
-    user: goat_pro_user
-    plan: free
-    region: virginia
-    postgresMajorVersion: 18
+      # Permanent free PostgreSQL on Neon (US East, near this service).
+      # Paste Neon's connection string in Render > Environment; never commit it.
+      # (Render's own free Postgres is deleted after 30+14 days, so it is not used.)
+      - key: DATABASE_URL
+        sync: false
