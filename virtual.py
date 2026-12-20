@@ -20,7 +20,8 @@ Model (kept simple and stated plainly):
     last price, not on candle highs/lows.
   * Cost: ₹40 assumed per round trip (brokerage + charges), taken from P&L.
   * Daily limits: loss limit 2% of the day's opening balance; stage 1 also stops
-    for the day once it is up 1% ("Daily 1% compounding"); max trades per day per stage.
+    for the day once it is up 1% ("Daily 1% compounding"). No cap on the number
+    of trades: the engine trades as often as its signals say, inside those limits.
 """
 
 import datetime as dt
@@ -43,6 +44,7 @@ RULES = {
     "target_points": 50.0,
     "cost_rs": 40.0,
     "min_confidence": MIN_SIGNAL_CONFIDENCE,
+    "max_trades_per_day": None,  # no cap — only the 1% risk and 2% daily loss limit apply
     "entry_from": "09:30",
     "entry_until": "15:00",
     "square_off": "15:15",
@@ -50,19 +52,19 @@ RULES = {
 
 # The stages exactly as the dashboard's 1000% Capital Growth Plan lists them.
 PROFILES = [
-    {"key": "m1", "stage": "Month 1–2", "start": 10000, "target": 25000, "max_trades": 2, "daily_goal_pct": 1.0,
-     "plan": {"hi": "रोज़ 1% बढ़त · 1–2 सौदे", "en": "Daily 1% compounding · 1–2 trades"},
+    {"key": "m1", "stage": "Month 1–2", "start": 10000, "target": 25000, "max_trades": None, "daily_goal_pct": 1.0,
+     "plan": {"hi": "रोज़ 1% बढ़त", "en": "Daily 1% compounding"},
      "not_simulated": {"hi": "", "en": ""}},
-    {"key": "m3", "stage": "Month 3–4", "start": 25000, "target": 60000, "max_trades": 2, "daily_goal_pct": None,
+    {"key": "m3", "stage": "Month 3–4", "start": 25000, "target": 60000, "max_trades": None, "daily_goal_pct": None,
      "plan": {"hi": "पोज़िशन बड़ी · expiry scalping", "en": "Bigger size · expiry scalping"},
      "not_simulated": {"hi": "expiry scalping अभी शामिल नहीं", "en": "expiry scalping not simulated yet"}},
-    {"key": "m5", "stage": "Month 5–6", "start": 60000, "target": 150000, "max_trades": 2, "daily_goal_pct": None,
+    {"key": "m5", "stage": "Month 5–6", "start": 60000, "target": 150000, "max_trades": None, "daily_goal_pct": None,
      "plan": {"hi": "कई बाज़ार · Smart Money", "en": "Multi-market · Smart Money follow"},
      "not_simulated": {"hi": "कई बाज़ार / Smart Money अभी शामिल नहीं (केवल NIFTY)", "en": "multi-market / Smart Money not simulated (NIFTY only)"}},
-    {"key": "m7", "stage": "Month 7–9", "start": 150000, "target": 400000, "max_trades": 3, "daily_goal_pct": None,
+    {"key": "m7", "stage": "Month 7–9", "start": 150000, "target": 400000, "max_trades": None, "daily_goal_pct": None,
      "plan": {"hi": "2–3 लॉट · कमोडिटी", "en": "2–3 lots · add commodity"},
      "not_simulated": {"hi": "कमोडिटी अभी शामिल नहीं", "en": "commodity not simulated yet"}},
-    {"key": "m10", "stage": "Month 10–12", "start": 400000, "target": 1000000, "max_trades": 3, "daily_goal_pct": None,
+    {"key": "m10", "stage": "Month 10–12", "start": 400000, "target": 1000000, "max_trades": None, "daily_goal_pct": None,
      "plan": {"hi": "पूरा GOAT मोड", "en": "Full GOAT mode"},
      "not_simulated": {"hi": "", "en": ""}},
 ]
@@ -165,7 +167,8 @@ def _open(db, acc, direction, spot, now):
                      cost_rs=RULES["cost_rs"], status="OPEN")
     db.add(t)
     acc.day_trades = (acc.day_trades or 0) + 1
-    if acc.day_trades >= PROFILE[acc.key]["max_trades"] and not acc.day_stop:
+    cap = PROFILE[acc.key]["max_trades"]
+    if cap and acc.day_trades >= cap and not acc.day_stop:
         acc.day_stop = "count"
     return t
 

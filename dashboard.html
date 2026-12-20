@@ -908,13 +908,13 @@ const VIRTUAL_POLL_MS = 60000;
 let _virtual = null;
 const V_TXT = {
   en: { title: 'Virtual Accounts · 1000% Plan', tag: 'VIRTUAL ₹',
-        rules: r => `Same GOAT PRO engine for all · risk ${r.risk_pct}% of balance per trade · SL ${r.sl_points} / target ${r.target_points} pts · daily loss limit ${r.daily_loss_pct}% · cost ₹${r.cost_rs}/trade · entries ${r.entry_from}–${r.entry_until}, square-off ${r.square_off}`,
+        rules: r => `Same GOAT PRO engine for all · risk ${r.risk_pct}% of balance per trade · SL ${r.sl_points} / target ${r.target_points} pts · daily loss limit ${r.daily_loss_pct}% · no cap on number of trades · cost ₹${r.cost_rs}/trade · entries ${r.entry_from}–${r.entry_until}, square-off ${r.square_off}`,
         trades: 'Trades', win: 'Win', today: 'Today', dd: 'Max DD', next: 'Next size', units: 'units', lot: 'lot',
         below: '⚠️ below 1 real lot (' , belowEnd: ' units)', recent: '📒 Recent virtual trades', open: 'OPEN', live: 'live',
         none: 'No virtual trades yet — they start by themselves when the engine gives a LONG/SHORT signal in market hours.',
         off: 'Virtual trading is switched off on the server.', err: '⚠️ Virtual accounts could not be loaded yet.' },
   hi: { title: 'आभासी खाते · 1000% योजना', tag: 'आभासी ₹',
-        rules: r => `सभी खातों में वही GOAT PRO engine · हर सौदे में बैलेंस का ${r.risk_pct}% जोखिम · SL ${r.sl_points} / लक्ष्य ${r.target_points} अंक · रोज़ की हानि-सीमा ${r.daily_loss_pct}% · खर्च ₹${r.cost_rs}/सौदा · प्रवेश ${r.entry_from}–${r.entry_until}, ${r.square_off} पर सब बंद`,
+        rules: r => `सभी खातों में वही GOAT PRO engine · हर सौदे में बैलेंस का ${r.risk_pct}% जोखिम · SL ${r.sl_points} / लक्ष्य ${r.target_points} अंक · रोज़ की हानि-सीमा ${r.daily_loss_pct}% · सौदों की गिनती पर कोई सीमा नहीं · खर्च ₹${r.cost_rs}/सौदा · प्रवेश ${r.entry_from}–${r.entry_until}, ${r.square_off} पर सब बंद`,
         trades: 'सौदे', win: 'जीत', today: 'आज', dd: 'अधिकतम गिरावट', next: 'अगला आकार', units: 'यूनिट', lot: 'लॉट',
         below: '⚠️ 1 असली लॉट (', belowEnd: ' यूनिट) से कम', recent: '📒 हाल के आभासी सौदे', open: 'खुला', live: 'अभी',
         none: 'अभी कोई आभासी सौदा नहीं — बाज़ार-समय में engine के LONG/SHORT संकेत पर ये अपने-आप शुरू होंगे।',
@@ -952,7 +952,7 @@ function renderVirtual() {
       const bar = _el('div', 'v-bar'); const fill = _el('div'); fill.style.width = a.progress_pct + '%'; bar.append(fill);
       box.append(bar);
       box.append(_el('div', 'v-meta',
-        `${T.trades} ${a.trades} · ${T.win} ${a.win_rate != null ? Math.round(a.win_rate) + '%' : '—'} · ${T.today} ${sgn(a.today_pnl_rs)}${rs(a.today_pnl_rs, 0)} (${a.today_trades}/${a.max_trades}) · ${T.dd} ${a.max_drawdown_pct.toFixed(1)}%`));
+        `${T.trades} ${a.trades} · ${T.win} ${a.win_rate != null ? Math.round(a.win_rate) + '%' : '—'} · ${T.today} ${sgn(a.today_pnl_rs)}${rs(a.today_pnl_rs, 0)} (${a.today_trades}${a.max_trades ? '/' + a.max_trades : ''}) · ${T.dd} ${a.max_drawdown_pct.toFixed(1)}%`));
       box.append(_el('div', 'v-meta', `${T.next}: ${a.next_qty} ${T.units} (${a.next_lots} ${T.lot})`));
       if (a.next_qty < v.lot_size) box.append(_el('div', 'v-note dim', T.below + v.lot_size + T.belowEnd));
       if (a.open) {

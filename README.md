@@ -151,7 +151,7 @@ engine's NIFTY signal by themselves. Not real money, no broker, `AUTO_TRADE_ENAB
 | Size | (1% of balance) ÷ 30-point stop, in NIFTY units (1 unit = ₹1/point); the card shows the real-lot equivalent (lot 65) |
 | Exit | Stop 30 / target 50 points, opposite signal, or 15:15 square-off (checked every 15 s on the last price) |
 | Costs | ₹40 assumed per round trip |
-| Day limits | Loss limit 2% of the day's opening balance; Month 1–2 also stops after +1% ("Daily 1% compounding"); max 2 trades/day (Month 1–6) or 3 (Month 7–12) |
+| Day limits | Loss limit 2% of the day's opening balance; Month 1–2 also stops after +1% ("Daily 1% compounding"). No cap on the number of trades |
 | Not simulated yet | Expiry scalping, multi-market / Smart Money, commodity |
 
 `GET /api/virtual` returns the accounts, recent trades and rules. Set `VIRTUAL_TRADING=false` in Render to switch it off.
