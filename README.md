@@ -122,6 +122,19 @@ An educational end-of-day summary of **your own paper trades** and of **what the
 | `GET /api/brief/YYYY-MM-DD` | Brief for any past day (saved, or built on the fly) |
 | `GET /api/briefs?limit=30` | Saved briefs, newest first |
 | `POST /api/brief/rebuild?day=YYYY-MM-DD` | Rebuild and save (default: today) |
-| Dashboard | New **📰 Daily Brief** card under the risk bar, English / हिंदी toggle |
+| Dashboard | **📰 Daily Brief** card below the NIFTY 50 and signal cards, English / हिंदी toggle |
 
 Contents: NIFTY / BANKNIFTY / INDIA VIX day (Yahoo daily candles), paper P&L in ₹ (points × lot 65), win rate, open trades, engine checks (LONG / SHORT / WAIT / NO_DATA), first directional signal, LONG↔SHORT flips, minutes without data, daily-loss-limit use, FII/DII (today only), day high/low and max pain. New tables are created automatically on startup; existing tables are not touched.
+
+## Hosting
+
+| Part | Where |
+| --- | --- |
+| Web service | Render, service **RADHESHYAM** (free), Auto-Deploy **On Commit** from `main` |
+| Database | **Neon** free PostgreSQL (US East 1, near the Render service) — permanent, no 30-day expiry |
+| `DATABASE_URL` | Set by hand in Render → Environment (never in the repo). Paste Neon's connection string as is; a `psql '...'` snippet or a `DATABASE_URL=...` line also works |
+| If the database is down | The app still starts on a local SQLite file (data lasts until the next restart) |
+| Keep-awake | `.github/workflows/keep-awake.yml` pings `/health` every 10 min, Mon–Fri 08:30–16:29 IST |
+
+`GET /health` → `{"status": "ok", "db": "postgres" | "sqlite-fallback", "db_note": reason if fallback, "commit": deployed commit, "started": process start time IST}`.
+GitHub turns scheduled workflows off after 60 days without commits; if keep-awake stops, enable it again under Actions.

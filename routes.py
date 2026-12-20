@@ -38,10 +38,16 @@ def serve_dashboard():
     return load_dashboard_html()
 
 
+# When this server process started (IST) — changes on every deploy or restart.
+_STARTED = get_ist_now().isoformat(timespec="seconds")
+
+
 @router.api_route("/health", methods=["GET", "HEAD"])
 def health():
     import database
-    body = {"status": "ok", "db": database.DB_MODE}
+    body = {"status": "ok", "db": database.DB_MODE,
+            "commit": os.getenv("RENDER_GIT_COMMIT", "")[:7] or "local",
+            "started": _STARTED}
     if database.DB_NOTE:
         body["db_note"] = database.DB_NOTE
     return body
