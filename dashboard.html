@@ -909,7 +909,7 @@ const VIRTUAL_POLL_MS = 60000;
 let _virtual = null;
 const V_TXT = {
   en: { title: 'Virtual Accounts · 1000% Plan', tag: 'VIRTUAL ₹',
-        rules: r => `NIFTY weekly ATM option buy (LONG → CE, SHORT → PE) · price: Black-Scholes + India VIX (estimate) · stop ${r.sl_atr_mult}×ATR(${r.atr_minutes}-min) on NIFTY, breakeven at +${r.breakeven_at_r}R, then ATR trailing · no fixed target · aim ${r.risk_pct}% risk, at least 1 lot · done for the day after ${r.max_losses_per_day} losses · no cap on trades · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · entries ${r.entry_from}–${r.entry_until}, square-off ${r.square_off}`,
+        rules: r => `NIFTY weekly ATM option buy (LONG → CE, SHORT → PE) · price: Black-Scholes + India VIX (estimate) · stop ${r.sl_atr_mult}×ATR(${r.atr_minutes}-min) on NIFTY, breakeven at +${r.breakeven_at_r}R, then ATR trailing · no fixed target · aim ${r.risk_pct}% risk, at least 1 lot · done for the day after ${r.max_losses_per_day} losses · no cap on trades · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · entries ${r.entry_from}–${r.entry_until}, square-off ${r.square_off} · expiry day (Tue): entries till ${r.expiry_entry_until}, out by ${r.expiry_exit}`,
         market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' pts' : '--'} · expiry ${m.expiry || '--'}`,
         trades: 'Trades', win: 'Win', today: 'Today', losses: 'losses', dd: 'Max DD', next: 'Next trade', lot: 'lot',
         prem: 'premium', risk: 'risk', bigRisk: p => `⚠️ 1 lot = ${p}% risk (more than 1%) — small balance`,
@@ -917,7 +917,7 @@ const V_TXT = {
         recent: '📒 Recent virtual trades', none: 'No virtual trades yet — they start by themselves when the engine gives a LONG/SHORT signal in market hours.',
         off: 'Virtual trading is switched off on the server.', err: '⚠️ Virtual accounts could not be loaded yet.' },
   hi: { title: 'आभासी खाते · 1000% योजना', tag: 'आभासी ₹',
-        rules: r => `NIFTY साप्ताहिक ATM ऑप्शन ख़रीद (LONG → CE, SHORT → PE) · भाव: Black-Scholes + India VIX (अनुमान) · स्टॉप NIFTY पर ${r.sl_atr_mult}×ATR (${r.atr_minutes} मिनट), +${r.breakeven_at_r}R पर ब्रेकइवन, फिर ATR ट्रेलिंग · तय लक्ष्य नहीं · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · दिन में ${r.max_losses_per_day} हार पर उस दिन बंद · सौदों की गिनती पर सीमा नहीं · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · प्रवेश ${r.entry_from}–${r.entry_until}, ${r.square_off} पर सब बंद`,
+        rules: r => `NIFTY साप्ताहिक ATM ऑप्शन ख़रीद (LONG → CE, SHORT → PE) · भाव: Black-Scholes + India VIX (अनुमान) · स्टॉप NIFTY पर ${r.sl_atr_mult}×ATR (${r.atr_minutes} मिनट), +${r.breakeven_at_r}R पर ब्रेकइवन, फिर ATR ट्रेलिंग · तय लक्ष्य नहीं · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · दिन में ${r.max_losses_per_day} हार पर उस दिन बंद · सौदों की गिनती पर सीमा नहीं · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · प्रवेश ${r.entry_from}–${r.entry_until}, ${r.square_off} पर सब बंद · एक्सपायरी दिन (मंगल): प्रवेश ${r.expiry_entry_until} तक, ${r.expiry_exit} पर बाहर`,
         market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' अंक' : '--'} · एक्सपायरी ${m.expiry || '--'}`,
         trades: 'सौदे', win: 'जीत', today: 'आज', losses: 'हार', dd: 'अधिकतम गिरावट', next: 'अगला सौदा', lot: 'लॉट',
         prem: 'प्रीमियम', risk: 'जोखिम', bigRisk: p => `⚠️ 1 लॉट = ${p}% जोखिम (1% से ज़्यादा) — बैलेंस छोटा है`,

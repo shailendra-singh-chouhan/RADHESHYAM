@@ -12,7 +12,7 @@ It never tells anyone to buy or sell anything (SEBI: this is a SaaS tool, not a
 signals / research-analyst service). No AI model and no API key is needed:
 every sentence comes from fixed rules below, so nothing is invented.
 
-Saved automatically once a day at 15:40 IST (see maybe_build_eod) and on POST
+Saved automatically once a day at 15:50 IST (see maybe_build_eod) and on POST
 /api/brief/rebuild. GET endpoints only read or build a live preview; they never save.
 """
 
@@ -30,7 +30,7 @@ from models import Trade, SignalLog, DailyBrief
 
 logger = logging.getLogger(__name__)
 
-EOD_HOUR, EOD_MINUTE = 15, 40          # build the day's brief after the 15:30 close
+EOD_HOUR, EOD_MINUTE = 15, 50          # after the 15:30-15:40 closing auction + 15:45 matching, so the NIFTY close is final
 INDEX_TICKERS = {"nifty": "^NSEI", "banknifty": "^NSEBANK", "vix": "^INDIAVIX"}
 LIVE_CACHE_SECONDS = 120
 
@@ -429,7 +429,7 @@ def list_briefs(db: Session, limit: int = 30):
 
 
 def maybe_build_eod(db_session_factory):
-    """Called every indicator cycle. After 15:40 IST on a weekday, build and save the
+    """Called every indicator cycle. After 15:50 IST on a weekday, build and save the
     day's brief once. Days with no market data and no trades are skipped, not saved."""
     global _last_eod_day
     if not db_session_factory:

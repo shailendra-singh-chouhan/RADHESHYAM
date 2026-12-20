@@ -117,8 +117,8 @@ An educational end-of-day summary of **your own paper trades** and of **what the
 | What | How |
 |------|-----|
 | Engine signal log | Every indicator cycle during market hours is stored in the new `signal_logs` table |
-| Auto-save | After **15:40 IST** on weekdays the day's brief is built once and saved in `daily_briefs` (the keep-awake ping runs until 16:29 IST) |
-| `GET /api/brief/today` | Saved brief, or a live preview before 15:40 (cached 2 min, not saved) |
+| Auto-save | After **15:50 IST** on weekdays (after the 15:30–15:40 closing auction, so the NIFTY close is final) the day's brief is built once and saved in `daily_briefs` (the keep-awake ping runs until 16:29 IST) |
+| `GET /api/brief/today` | Saved brief, or a live preview before 15:50 (cached 2 min, not saved) |
 | `GET /api/brief/YYYY-MM-DD` | Brief for any past day (saved, or built on the fly) |
 | `GET /api/briefs?limit=30` | Saved briefs, newest first |
 | `POST /api/brief/rebuild?day=YYYY-MM-DD` | Rebuild and save (default: today) |
@@ -153,6 +153,7 @@ engine's NIFTY signal by themselves, the way a retail trader practically can. No
 | Entry | New engine check LONG/SHORT with confidence ≥ 4, 09:30–14:45 IST, fresh candles only |
 | Stop | On NIFTY: 1.5 × ATR(14) of 5-min candles (15–80 points). At +1R → breakeven, then trails 1.5 × ATR behind the best price. No fixed target |
 | Exit | Stop / trailing stop, opposite signal, or 15:15 square-off (checked every 15 s) |
+| Expiry day (Tue) | Entries in the expiring contract until 13:30, closed by 15:00 (settlement VWAP window is 15:00–15:30; expiring index contracts stop at 15:30) |
 | Size | Aim 1% of balance at risk; at least 1 lot when the cash allows (small balances risk more — shown on the card); never more than the cash in hand |
 | Costs | ₹40 brokerage per trade + 0.1% of turnover (estimate) |
 | Day limit | Done for the day after 3 losing trades. No cap on the number of trades |

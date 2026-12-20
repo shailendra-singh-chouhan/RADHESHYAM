@@ -19,6 +19,11 @@ Practical model (v2):
     At +1R the stop moves to entry (breakeven); after that it trails
     1.5 × ATR behind the best NIFTY price. No fixed target — winners run.
   * Exit: stop / trailing stop, an opposite engine signal, or 15:15 square-off.
+  * Expiry day (NIFTY weekly expiry, Tuesday): new trades in the expiring
+    contract only until 13:30 ("expiry scalping"), and it is closed by 15:00 —
+    before the 15:00–15:30 window whose VWAP sets the final settlement, and
+    because expiring index contracts stop trading at 15:30 (non-expiring ones
+    trade till 15:45 since 7 Dec 2026).
   * Size: aim to risk 1% of the balance; at least 1 lot when the cash allows
     (with a small balance 1 lot is more than 1% — the card shows the real %).
     Never more than the cash in hand (₹80 kept back for charges).
@@ -59,6 +64,8 @@ RULES = {
     "entry_from": "09:30",
     "entry_until": "14:45",
     "square_off": "15:15",
+    "expiry_entry_until": "13:30",
+    "expiry_exit": "15:00",
     "brokerage_rs": 40.0,
     "charges_pct": 0.1,
     "slippage_pts": 0.5,
@@ -92,6 +99,7 @@ REASONS = {
     "reverse": {"hi": "उल्टा संकेत", "en": "opposite signal"},
     "time": {"hi": "3:15 पर बंद", "en": "3:15 square-off"},
     "stale": {"hi": "पिछले दिन का सौदा", "en": "carried from earlier day"},
+    "expiry": {"hi": "एक्सपायरी दिन 3:00 पर बंद", "en": "expiry-day exit at 3:00"},
 }
 DAY_STOPS = {
     "losses": {"hi": "आज 3 हार — आज के सौदे बंद", "en": "3 losses today — done for the day"},
@@ -116,6 +124,7 @@ def _hm(text):
 
 
 ENTRY_FROM, ENTRY_UNTIL, SQUARE_OFF = _hm(RULES["entry_from"]), _hm(RULES["entry_until"]), _hm(RULES["square_off"])
+EXPIRY_ENTRY_UNTIL, EXPIRY_EXIT = _hm(RULES["expiry_entry_until"]), _hm(RULES["expiry_exit"])
 
 
 # ─── Pricing helpers ────────────────────────────────────────────────
@@ -298,7 +307,8 @@ def on_signal(db_session_factory, signal: dict, spot: float, candles=None, vix=N
     conf = int((signal or {}).get("confidence", 0) or 0)
     strong = sig in ("LONG", "SHORT") and conf >= RULES["min_confidence"]
     last_s = candles[-1][0] if candles else None
-    can_enter = bool(strong and atr and ENTRY_FROM <= now.time() <= ENTRY_UNTIL and _fresh(last_s, now))
+    until = EXPIRY_ENTRY_UNTIL if next_expiry(now) == now.date() else ENTRY_UNTIL
+    can_enter = bool(strong and atr and ENTRY_FROM <= now.time() <= until and _fresh(last_s, now))
     with _lock:
         db = db_session_factory()
         try:
@@ -352,6 +362,9 @@ def on_price(db_session_factory, spot: float, vix=None, now=None):
                     continue
                 if _ist_day(t.entry_ts) != now.date():
                     _close(acc, t, spot, vix, now, "stale")
+                    continue
+                if t.expiry == now.date() and now.time() >= EXPIRY_EXIT:
+                    _close(acc, t, spot, vix, now, "expiry")
                     continue
                 if now.time() >= SQUARE_OFF:
                     _close(acc, t, spot, vix, now, "time")
