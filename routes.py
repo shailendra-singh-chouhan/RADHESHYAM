@@ -11,7 +11,10 @@ from database import get_db
 from models import Trade
 from strategy import shared_state
 import trading
-from config import AUTO_TRADE_ENABLED, MAX_DAILY_LOSS
+import brief
+from datetime import date
+from fastapi import HTTPException
+from config import AUTO_TRADE_ENABLED, MAX_DAILY_LOSS, get_ist_now
 
 router = APIRouter()
 
@@ -147,3 +150,41 @@ def close_trade(request: Request, db: Session = Depends(get_db)):
     if trade:
         return {"status": "ok", "pnl": trade.pnl, "exit": trade.exit_price}
     return {"error": "No active trade to close"}
+
+
+# ─── Daily Brief ────────────────────────────────────────────────────
+def _parse_day(day: str) -> date:
+    try:
+        return date.fromisoformat(day)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+
+
+@router.get("/api/brief/today")
+def brief_today(db: Session = Depends(get_db)):
+    """Today's brief: the saved one after 15:40 IST, else a live preview (not saved)."""
+    return brief.get_brief(db, get_ist_now().date())
+
+
+@router.get("/api/briefs")
+def brief_list(limit: int = 30, db: Session = Depends(get_db)):
+    """Saved briefs, newest first, with their headline numbers."""
+    return {"briefs": brief.list_briefs(db, limit)}
+
+
+@router.get("/api/brief/{day}")
+def brief_for_day(day: str, db: Session = Depends(get_db)):
+    """The brief for one IST day (YYYY-MM-DD): saved if there is one, else built now (not saved)."""
+    d = _parse_day(day)
+    if d > get_ist_now().date():
+        raise HTTPException(status_code=400, detail="date is in the future")
+    return brief.get_brief(db, d)
+
+
+@router.post("/api/brief/rebuild")
+def brief_rebuild(day: str = None, db: Session = Depends(get_db)):
+    """Build and save the brief for a day (default: today) — e.g. after fixing a trade."""
+    d = _parse_day(day) if day else get_ist_now().date()
+    if d > get_ist_now().date():
+        raise HTTPException(status_code=400, detail="date is in the future")
+    return brief.save_brief(db, d, brief.build_brief(db, d))

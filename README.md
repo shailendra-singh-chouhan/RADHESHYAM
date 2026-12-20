@@ -107,3 +107,21 @@ This ZIP contains the **complete, fully-fixed codebase** of your GOAT PRO Instit
 ## 🎉 Project Status: COMPLETE
 
 All bugs fixed, all fake data replaced with real sources, dashboard fully operational.
+
+---
+
+## 📰 Daily Brief (added 20 Dec 2026)
+
+An educational end-of-day summary of **your own paper trades** and of **what the engine saw** — never buy/sell advice (SEBI: SaaS tool, not a signals service). Rule-based: no AI model, no API key, no new dependency.
+
+| What | How |
+|------|-----|
+| Engine signal log | Every indicator cycle during market hours is stored in the new `signal_logs` table |
+| Auto-save | After **15:40 IST** on weekdays the day's brief is built once and saved in `daily_briefs` (the keep-awake ping runs until 16:29 IST) |
+| `GET /api/brief/today` | Saved brief, or a live preview before 15:40 (cached 2 min, not saved) |
+| `GET /api/brief/YYYY-MM-DD` | Brief for any past day (saved, or built on the fly) |
+| `GET /api/briefs?limit=30` | Saved briefs, newest first |
+| `POST /api/brief/rebuild?day=YYYY-MM-DD` | Rebuild and save (default: today) |
+| Dashboard | New **📰 Daily Brief** card under the risk bar, English / हिंदी toggle |
+
+Contents: NIFTY / BANKNIFTY / INDIA VIX day (Yahoo daily candles), paper P&L in ₹ (points × lot 65), win rate, open trades, engine checks (LONG / SHORT / WAIT / NO_DATA), first directional signal, LONG↔SHORT flips, minutes without data, daily-loss-limit use, FII/DII (today only), day high/low and max pain. New tables are created automatically on startup; existing tables are not touched.

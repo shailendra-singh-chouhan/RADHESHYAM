@@ -15,6 +15,7 @@ import yfinance as yf
 import indicators
 import trading
 import config
+import brief
 from config import SYMBOLS, AUTO_TRADE_ENABLED
 
 logger = logging.getLogger(__name__)
@@ -369,6 +370,9 @@ def indicator_poller(db_session_factory=None):
 
     while _thread_running:
         try:
+            # Daily Brief: after 15:40 IST, build and save today's brief once
+            brief.maybe_build_eod(db_session_factory)
+
             spot = shared_state.get("spot", 0)
             if spot <= 0:
                 time.sleep(config.INDICATOR_POLL_INTERVAL)
@@ -389,6 +393,9 @@ def indicator_poller(db_session_factory=None):
                         trading.process_auto_signal(db)
                     finally:
                         db.close()
+
+            # Daily Brief: remember what the engine saw (market hours only)
+            brief.log_signal(db_session_factory, shared_state["real_signal"], spot)
 
             oi = shared_state.get("oi_data", {})
             strike = oi.get("max_pain", round(spot / 50) * 50)

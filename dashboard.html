@@ -146,6 +146,17 @@
     .g-4, .g-3, .g-2 { grid-template-columns: 1fr; }
     .nifty-spot { font-size: 1.8rem; }
   }
+  /* ── Daily Brief ── */
+  .brief-head { display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; flex-wrap:wrap; }
+  .brief-headline { font-size:1rem; font-weight:700; margin:0.2rem 0 0.8rem; color:var(--white); }
+  .brief-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:0.6rem; margin-bottom:0.8rem; }
+  .brief-stat { background:var(--card-2); border:1px solid var(--border); border-radius:10px; padding:0.6rem 0.8rem; }
+  .brief-obs { list-style:none; display:grid; gap:0.35rem; margin-bottom:0.7rem; }
+  .brief-obs li { font-size:0.85rem; padding-left:1.1rem; position:relative; }
+  .brief-obs li::before { content:'•'; position:absolute; left:0.2rem; color:var(--cyan); }
+  .brief-btn { background:var(--card-2); color:var(--text); border:1px solid var(--border-light); border-radius:6px; padding:0.2rem 0.6rem; font:inherit; font-size:0.75rem; cursor:pointer; }
+  .brief-btn:focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
+  .brief-disc { font-size:0.72rem; margin-top:0.5rem; font-style:italic; }
 </style>
 </head>
 <body>
@@ -191,6 +202,23 @@
   <div style="height:8px;background:var(--border);border-radius:4px;margin-top:0.4rem;overflow:hidden;">
     <div id="riskBar" style="width:0%;background:linear-gradient(90deg,var(--green),var(--yellow));border-radius:4px;height:100%;"></div>
   </div>
+</div>
+
+<div class="card" id="briefCard" style="margin-bottom:1rem;">
+  <div class="brief-head">
+    <div class="card-title" style="margin-bottom:0;">📰 Daily Brief <span class="tag tag-p" id="briefKind">--</span> <span class="tag tag-b" id="briefDate">--</span></div>
+    <button class="brief-btn" id="briefLangBtn" type="button" aria-label="Switch brief language">हिंदी</button>
+  </div>
+  <div class="brief-headline" id="briefHeadline">Loading today's brief…</div>
+  <div class="brief-grid">
+    <div class="brief-stat"><div class="cap-label">🔵 NIFTY (day)</div><div class="cap-val" id="briefNifty">--</div></div>
+    <div class="brief-stat"><div class="cap-label">📈 Paper P&amp;L</div><div class="cap-val" id="briefPnl">--</div></div>
+    <div class="brief-stat"><div class="cap-label">🎯 Trades · Win</div><div class="cap-val" id="briefTrades">--</div></div>
+    <div class="brief-stat"><div class="cap-label">🧠 Engine checks</div><div class="cap-val" id="briefSignals">--</div></div>
+  </div>
+  <ul class="brief-obs" id="briefObs"></ul>
+  <div class="card-sub" id="briefLevels">--</div>
+  <div class="card-sub brief-disc" id="briefDisclaimer">--</div>
 </div>
 
 <div class="ticker-bar">
@@ -789,7 +817,73 @@ function updateClock() {
   setClass('sess4', 'session' + (t>=1430 && t<=1530 ? ' session-active' : ''));
 }
 
+// === DAILY BRIEF (from /api/brief/today, refreshed every 5 min) ===
+const BRIEF_POLL_MS = 300000;
+let _brief = null;
+let _briefLang = 'en';
+try { _briefLang = localStorage.getItem('goatBriefLang') === 'hi' ? 'hi' : 'en'; } catch (e) {}
+
+function renderBrief() {
+  const b = _brief;
+  const L = _briefLang;
+  setText('briefLangBtn', L === 'hi' ? 'English' : 'हिंदी');
+  if (!b) return;
+  setText('briefKind', b.kind === 'live' ? (L === 'hi' ? 'लाइव' : 'LIVE') : (L === 'hi' ? 'दिन का अंत' : 'END OF DAY'));
+  setText('briefDate', b.date);
+  setText('briefHeadline', (b.headline && b.headline[L]) || '--');
+  const n = b.market && b.market.nifty;
+  setText('briefNifty', n && n.change_pct != null ? fmt.pct(n.change_pct) : '--');
+  setClass('briefNifty', 'cap-val ' + (n && n.change_pct != null ? (n.change_pct >= 0 ? 'up' : 'down') : ''));
+  const t = b.trades || {};
+  const pnl = t.pnl_rs;
+  setText('briefPnl', pnl != null ? (pnl >= 0 ? '+' : '−') + '₹' + fmt.n(Math.abs(pnl), 0) : '--');
+  setClass('briefPnl', 'cap-val ' + (pnl > 0 ? 'up' : (pnl < 0 ? 'down' : '')));
+  setText('briefTrades', (t.closed ?? 0) + ' · ' + (t.win_rate != null ? Math.round(t.win_rate) + '%' : '—'));
+  const sg = b.signals || {};
+  setText('briefSignals', (sg.samples ?? 0) + (L === 'hi' ? ' बार' : ' checks'));
+  const ul = document.getElementById('briefObs');
+  if (ul) {
+    ul.replaceChildren();
+    (b.observations || []).forEach(o => {
+      const li = document.createElement('li');
+      li.textContent = o[L] || o.en || '';
+      ul.append(li);
+    });
+  }
+  const lv = b.levels || {};
+  const parts = [];
+  if (lv.day_high != null) parts.push((L === 'hi' ? 'दिन का उच्च ' : 'Day high ') + fmt.n(lv.day_high, 0));
+  if (lv.day_low != null) parts.push((L === 'hi' ? 'निम्न ' : 'Low ') + fmt.n(lv.day_low, 0));
+  if (lv.close != null) parts.push((L === 'hi' ? 'अंतिम ' : 'Last ') + fmt.n(lv.close, 0));
+  if (lv.max_pain) parts.push('Max pain ' + fmt.n(lv.max_pain, 0));
+  setText('briefLevels', parts.length ? (L === 'hi' ? '📌 स्तर: ' : '📌 Levels: ') + parts.join(' · ') : '');
+  setText('briefDisclaimer', (b.disclaimer && b.disclaimer[L]) || '');
+}
+
+async function fetchBrief() {
+  try {
+    const res = await fetch('/api/brief/today', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    _brief = await res.json();
+    renderBrief();
+  } catch (e) {
+    console.error('fetchBrief error:', e);
+    if (!_brief) setText('briefHeadline', _briefLang === 'hi' ? '⚠️ ब्रीफ़ अभी लोड नहीं हुआ।' : '⚠️ Brief could not be loaded yet.');
+  }
+}
+
+(function () {
+  const btn = document.getElementById('briefLangBtn');
+  if (btn) btn.addEventListener('click', () => {
+    _briefLang = _briefLang === 'hi' ? 'en' : 'hi';
+    try { localStorage.setItem('goatBriefLang', _briefLang); } catch (e) {}
+    renderBrief();
+  });
+})();
+
 // === INIT ===
+fetchBrief();
+setInterval(fetchBrief, BRIEF_POLL_MS);
 fetchData();
 updateClock();
 setInterval(fetchData, POLL_MS);   // keeps polling even when market is closed
