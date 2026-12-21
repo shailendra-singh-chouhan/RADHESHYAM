@@ -169,6 +169,14 @@
   .v-open { font-size:0.75rem; color:var(--text); background:var(--blue-dim); border-radius:6px; padding:0.3rem 0.45rem; }
   .v-note { font-size:0.72rem; color:var(--yellow); }
   .v-note.dim { color:var(--text-dim); }
+  /* ── Replay lab ── */
+  .lab-verdict { font-size:0.9rem; font-weight:700; color:var(--white); margin:0.5rem 0; }
+  .lab-wrap { overflow-x:auto; margin:0.4rem 0 0.6rem; }
+  .lab-table { width:100%; border-collapse:collapse; font-size:0.78rem; min-width:520px; }
+  .lab-table th, .lab-table td { border-bottom:1px solid var(--border); padding:0.35rem 0.4rem; text-align:right; white-space:nowrap; }
+  .lab-table th:first-child, .lab-table td:first-child { text-align:left; }
+  .lab-table th { color:var(--text-dim); font-weight:700; }
+  .lab-table tr.lab-total td { font-weight:800; color:var(--white); }
 </style>
 </head>
 <body>
@@ -272,9 +280,9 @@
   <div class="brief-headline" id="briefHeadline">Loading today's brief…</div>
   <div class="brief-grid">
     <div class="brief-stat"><div class="cap-label">🔵 NIFTY (day)</div><div class="cap-val" id="briefNifty">--</div></div>
-    <div class="brief-stat"><div class="cap-label">📈 Paper P&amp;L</div><div class="cap-val" id="briefPnl">--</div></div>
-    <div class="brief-stat"><div class="cap-label">🎯 Trades · Win</div><div class="cap-val" id="briefTrades">--</div></div>
-    <div class="brief-stat"><div class="cap-label">🧠 Engine checks</div><div class="cap-val" id="briefSignals">--</div></div>
+    <div class="brief-stat"><div class="cap-label" id="briefPnlLabel">📈 Paper P&amp;L</div><div class="cap-val" id="briefPnl">--</div></div>
+    <div class="brief-stat"><div class="cap-label" id="briefTradesLabel">🎯 Trades · Win</div><div class="cap-val" id="briefTrades">--</div></div>
+    <div class="brief-stat"><div class="cap-label" id="briefSignalsLabel">🧠 Engine checks</div><div class="cap-val" id="briefSignals">--</div></div>
   </div>
   <ul class="brief-obs" id="briefObs"></ul>
   <div class="card-sub" id="briefLevels">--</div>
@@ -285,11 +293,24 @@
   <div class="card-title" style="margin-bottom:0.2rem;">🧪 <span id="vTitle">Virtual Accounts · 1000% Plan</span> <span class="tag tag-y" id="vTag">VIRTUAL ₹</span></div>
   <div class="card-sub" id="vRules">Loading…</div>
   <div class="card-sub" id="vMarket" style="margin-top:0.3rem;"></div>
+  <div class="v-note dim" id="vChanges" style="margin-top:0.3rem;"></div>
   <div class="v-list" id="vList"></div>
   <div class="card-sub" id="vPrev" style="margin-bottom:0.5rem;"></div>
   <div class="card-sub" id="vRecentTitle" style="font-weight:700;color:var(--text);">--</div>
   <ul class="brief-obs" id="vRecent"></ul>
   <div class="card-sub brief-disc" id="vDisclaimer">--</div>
+</div>
+
+<div class="card" id="labCard" style="margin-bottom:1rem;">
+  <div class="brief-head">
+    <div class="card-title" style="margin-bottom:0;">🔬 <span id="labTitle">Replay Lab · last 5 days</span> <span class="tag tag-b" id="labTag">--</span></div>
+    <button class="brief-btn" id="labRunBtn" type="button">▶ Run replay</button>
+  </div>
+  <div class="card-sub" id="labAbout" style="margin-top:0.3rem;">Loading…</div>
+  <div class="lab-verdict" id="labVerdict"></div>
+  <div class="lab-wrap"><table class="lab-table" id="labTable"></table></div>
+  <div class="card-sub" id="labStatus"></div>
+  <div class="card-sub brief-disc" id="labNotes"></div>
 </div>
 
 <div class="chart-box">
@@ -858,12 +879,23 @@ function renderBrief() {
   setText('briefNifty', n && n.change_pct != null ? fmt.pct(n.change_pct) : '--');
   setClass('briefNifty', 'cap-val ' + (n && n.change_pct != null ? (n.change_pct >= 0 ? 'up' : 'down') : ''));
   const t = b.trades || {};
-  const pnl = t.pnl_rs;
-  setText('briefPnl', pnl != null ? (pnl >= 0 ? '+' : '−') + '₹' + fmt.n(Math.abs(pnl), 0) : '--');
+  const vp = b.virtual;
+  const m1 = (t.count ?? 0) === 0 && vp && vp.trades && vp.accounts && vp.accounts.length ? vp.accounts[0] : null;
+  const pnl = m1 ? m1.pnl_rs : t.pnl_rs;
+  setText('briefPnlLabel', m1 ? (L === 'hi' ? `🧪 आभासी ${m1.label} P&L` : `🧪 Virtual ${m1.label} P&L`) : (L === 'hi' ? '📈 Paper P&L' : '📈 Paper P&L'));
+  setText('briefPnl', pnl != null ? (pnl > 0 ? '+' : (pnl < 0 ? '−' : '')) + '₹' + fmt.n(Math.abs(pnl), 0) : '--');
   setClass('briefPnl', 'cap-val ' + (pnl > 0 ? 'up' : (pnl < 0 ? 'down' : '')));
-  setText('briefTrades', (t.closed ?? 0) + ' · ' + (t.win_rate != null ? Math.round(t.win_rate) + '%' : '—'));
+  setText('briefTradesLabel', L === 'hi' ? '🎯 सौदे · जीत' : '🎯 Trades · Won');
+  setText('briefTrades', m1 ? `${m1.trades} · ${m1.wins}` : (t.closed ?? 0) + ' · ' + (t.win_rate != null ? Math.round(t.win_rate) + '%' : '—'));
   const sg = b.signals || {};
-  setText('briefSignals', (sg.samples ?? 0) + (L === 'hi' ? ' बार' : ' checks'));
+  const rc = b.report;
+  if (rc && rc.n) {
+    setText('briefSignalsLabel', L === 'hi' ? `🧠 संकेत सही (${rc.minutes} मि. बाद)` : `🧠 Signals right (${rc.minutes} min)`);
+    setText('briefSignals', `${rc.right}/${rc.n} · ${rc.pct}%`);
+  } else {
+    setText('briefSignalsLabel', L === 'hi' ? '🧠 Engine जाँच' : '🧠 Engine checks');
+    setText('briefSignals', (sg.samples ?? 0) + (L === 'hi' ? ' बार' : ' checks'));
+  }
   const ul = document.getElementById('briefObs');
   if (ul) {
     ul.replaceChildren();
@@ -902,6 +934,7 @@ async function fetchBrief() {
     try { localStorage.setItem('goatBriefLang', _briefLang); } catch (e) {}
     renderBrief();
     if (typeof renderVirtual === 'function') renderVirtual();
+    if (typeof renderLab === 'function') renderLab();
   });
 })();
 
@@ -910,7 +943,7 @@ const VIRTUAL_POLL_MS = 60000;
 let _virtual = null;
 const V_TXT = {
   en: { title: 'Virtual Accounts · 1000% Plan', tag: 'VIRTUAL ₹',
-        rules: r => `NIFTY weekly ATM option buy (LONG → CE, SHORT → PE) · price: Black-Scholes + India VIX (estimate) · stop ${r.sl_atr_mult}×ATR(${r.atr_minutes}-min) on NIFTY (no cap), breakeven at +${r.breakeven_at_r}R, then ATR trailing · no fixed target · aim ${r.risk_pct}% risk, at least 1 lot · opposite signal closes only at ${r.reverse_min_confidence}/6 · ${r.cooldown_min}-min cool-down after each exit · no trade cap, no daily loss stop · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · entries ${r.entry_from}–${r.entry_until}, square-off ${r.square_off} · expiry day (Tue): entries till ${r.expiry_entry_until}, out by ${r.expiry_exit}`,
+        rules: r => `NIFTY weekly ATM option buy (LONG → CE, SHORT → PE) · price: Black-Scholes + India VIX (estimate) · stop ${r.sl_atr_mult}×ATR(${r.atr_minutes}-min) on NIFTY (no cap), breakeven at +${r.breakeven_at_r}R, then ATR trailing · no fixed target · aim ${r.risk_pct}% risk, at least 1 lot · opposite signal closes only at ${r.reverse_min_confidence}/6 · ${r.cooldown_min}-min cool-down after each exit · no trade cap, no daily loss stop · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · entries at ${r.min_confidence}/6 or more, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, none within ${r.no_chase_atr}×ATR of the day's low (SHORT) / high (LONG)` : ''}, square-off ${r.square_off} · expiry day (Tue): entries till ${r.expiry_entry_until}, out by ${r.expiry_exit}`,
         market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' pts' : '--'} · expiry ${m.expiry || '--'}`,
         trades: 'Trades', win: 'Win', today: 'Today', losses: 'losses', dd: 'Max DD', next: 'Next trade', lot: 'lot',
         prem: 'premium', risk: 'risk', bigRisk: p => `⚠️ 1 lot = ${p}% risk (more than 1%) — small balance`,
@@ -919,7 +952,7 @@ const V_TXT = {
         recent: '📒 Recent virtual trades', none: 'No virtual trades yet — they start by themselves when the engine gives a LONG/SHORT signal in market hours.',
         off: 'Virtual trading is switched off on the server.', err: '⚠️ Virtual accounts could not be loaded yet.' },
   hi: { title: 'आभासी खाते · 1000% योजना', tag: 'आभासी ₹',
-        rules: r => `NIFTY साप्ताहिक ATM ऑप्शन ख़रीद (LONG → CE, SHORT → PE) · भाव: Black-Scholes + India VIX (अनुमान) · स्टॉप NIFTY पर ${r.sl_atr_mult}×ATR (${r.atr_minutes} मिनट, कोई ऊपरी सीमा नहीं), +${r.breakeven_at_r}R पर ब्रेकइवन, फिर ATR ट्रेलिंग · तय लक्ष्य नहीं · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · उल्टा संकेत ${r.reverse_min_confidence}/6 होने पर ही सौदा बंद · हर निकास के बाद ${r.cooldown_min} मिनट ठहराव · सौदों की गिनती या रोज़ की हानि पर कोई रोक नहीं · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · प्रवेश ${r.entry_from}–${r.entry_until}, ${r.square_off} पर सब बंद · एक्सपायरी दिन (मंगल): प्रवेश ${r.expiry_entry_until} तक, ${r.expiry_exit} पर बाहर`,
+        rules: r => `NIFTY साप्ताहिक ATM ऑप्शन ख़रीद (LONG → CE, SHORT → PE) · भाव: Black-Scholes + India VIX (अनुमान) · स्टॉप NIFTY पर ${r.sl_atr_mult}×ATR (${r.atr_minutes} मिनट, कोई ऊपरी सीमा नहीं), +${r.breakeven_at_r}R पर ब्रेकइवन, फिर ATR ट्रेलिंग · तय लक्ष्य नहीं · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · उल्टा संकेत ${r.reverse_min_confidence}/6 होने पर ही सौदा बंद · हर निकास के बाद ${r.cooldown_min} मिनट ठहराव · सौदों की गिनती या रोज़ की हानि पर कोई रोक नहीं · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · प्रवेश ${r.min_confidence}/6 या ज़्यादा पर, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, दिन के निचले छोर (SHORT) / ऊँचे छोर (LONG) से ${r.no_chase_atr}×ATR के भीतर नहीं` : ''}, ${r.square_off} पर सब बंद · एक्सपायरी दिन (मंगल): प्रवेश ${r.expiry_entry_until} तक, ${r.expiry_exit} पर बाहर`,
         market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' अंक' : '--'} · एक्सपायरी ${m.expiry || '--'}`,
         trades: 'सौदे', win: 'जीत', today: 'आज', losses: 'हार', dd: 'अधिकतम गिरावट', next: 'अगला सौदा', lot: 'लॉट',
         prem: 'प्रीमियम', risk: 'जोखिम', bigRisk: p => `⚠️ 1 लॉट = ${p}% जोखिम (1% से ज़्यादा) — बैलेंस छोटा है`,
@@ -946,6 +979,8 @@ function renderVirtual() {
   if (!v) return;
   setText('vRules', v.enabled ? T.rules(v.rules) : T.off);
   setText('vMarket', v.market ? '📡 ' + T.market(v.market) : '');
+  const ch = (v.changes || [])[0];
+  setText('vChanges', ch ? `📝 ${L === 'hi' ? 'नियम बदले' : 'Rules changed'} ${ch.date}: ${ch[L] || ch.en}` : '');
   const list = document.getElementById('vList');
   if (list) {
     list.replaceChildren();
@@ -1013,7 +1048,106 @@ async function fetchVirtual() {
   }
 }
 
+// === REPLAY LAB (from /api/lab; every 30 s while a run is going, else every 10 min) ===
+let _lab = null;
+let _labTimer = null;
+const LAB_TXT = {
+  en: { title: 'Replay Lab · last 5 days', run: '▶ Run replay', running: '⏳ Running…',
+        about: c => `Each past day is replayed minute by minute through the same engine and virtual-account code the server runs live — once with the live rules, once with: ${c.about ? c.about.en : '--'}. A rule goes live only if it does better here over several days.`,
+        none: 'No replay yet — it runs by itself every weekday after 15:55, or press ▶ outside market hours.',
+        date: 'Day', nifty: 'NIFTY', right: 'Signals right', total: 'Total', live: 'live', alt: 'new', prev: 'previous',
+        status: s => s.running ? `⏳ Running since ${s.started_at ? s.started_at.slice(11, 16) : '--'} · ${s.step || ''}` : (s.error ? `⚠️ Last run failed: ${s.error}` : (s.can_run ? '' : '⛔ No replay during market hours (9:00–15:35).')),
+        when: r => `Last replay: ${r.created_at ? r.created_at.slice(0, 16).replace('T', ' ') : '--'} (${r.trigger === 'auto' ? 'daily' : 'by hand'}, ${r.elapsed_s}s)`,
+        err: '⚠️ Replay lab could not be loaded yet.' },
+  hi: { title: 'परख-प्रयोगशाला · पिछले 5 दिन', run: '▶ परख चलाओ', running: '⏳ चल रही है…',
+        about: c => `पिछला हर दिन मिनट-दर-मिनट उसी engine और आभासी-खाता कोड से दोबारा चलता है जो सर्वर पर लाइव है — एक बार अभी के नियमों से, एक बार इनसे: ${c.about ? c.about.hi : '--'}। कोई नियम तभी लाइव होगा जब यहाँ कई दिनों में बेहतर निकले।`,
+        none: 'अभी कोई परख नहीं — यह हर कार्य-दिवस 15:55 के बाद अपने-आप चलती है, या बाज़ार-समय के बाहर ▶ दबाएँ।',
+        date: 'दिन', nifty: 'NIFTY', right: 'संकेत सही', total: 'कुल', live: 'अभी', alt: 'नए', prev: 'पिछले',
+        status: s => s.running ? `⏳ ${s.started_at ? s.started_at.slice(11, 16) : '--'} से चल रही है · ${s.step || ''}` : (s.error ? `⚠️ पिछली परख रुकी: ${s.error}` : (s.can_run ? '' : '⛔ बाज़ार-समय (9:00–15:35) में परख नहीं चलती।')),
+        when: r => `पिछली परख: ${r.created_at ? r.created_at.slice(0, 16).replace('T', ' ') : '--'} (${r.trigger === 'auto' ? 'रोज़ की' : 'हाथ से'}, ${r.elapsed_s} सेकंड)`,
+        err: '⚠️ परख-प्रयोगशाला अभी लोड नहीं हुई।' },
+};
+
+function renderLab() {
+  const L = _briefLang, T = LAB_TXT[L];
+  setText('labTitle', T.title);
+  const x = _lab;
+  const btn = document.getElementById('labRunBtn');
+  if (!x) return;
+  const st = x.status || {};
+  if (btn) { btn.textContent = st.running ? T.running : T.run; btn.disabled = !!st.running || !st.can_run; }
+  setText('labAbout', T.about(x.candidate || {}));
+  setText('labStatus', T.status(st));
+  const r = x.result;
+  const table = document.getElementById('labTable');
+  if (!r) {
+    setText('labTag', '--'); setText('labVerdict', T.none); setText('labNotes', '');
+    if (table) table.replaceChildren();
+    return;
+  }
+  const alt = (r.variants || [])[1] || {};
+  const altName = alt.role === 'previous' ? T.prev : T.alt;
+  setText('labTag', (r.days || []).length + (L === 'hi' ? ' दिन' : ' days'));
+  setText('labVerdict', (r.verdict && (r.verdict[L] || r.verdict.en)) || '');
+  setText('labNotes', T.when(r) + ' · ' + ((r.notes && (r.notes[L] || r.notes.en)) || ''));
+  if (table) {
+    table.replaceChildren();
+    const head = document.createElement('tr');
+    [T.date, T.nifty, T.right, `₹10K ${T.live}`, `₹10K ${altName}`, `₹4L ${T.live}`, `₹4L ${altName}`].forEach(h => head.append(_el('th', null, h)));
+    table.append(head);
+    const money = v => (v > 0 ? '+' : '') + rs(v, 0);
+    const cell = v => _el('td', v > 0 ? 'up' : (v < 0 ? 'down' : ''), money(v));
+    (r.days || []).forEach(d => {
+      const tr = document.createElement('tr');
+      tr.append(_el('td', null, d.date.slice(5)));
+      const ch = d.nifty ? d.nifty.change : null;
+      tr.append(_el('td', ch > 0 ? 'up' : (ch < 0 ? 'down' : ''), ch != null ? (ch > 0 ? '+' : '') + fmt.n(ch, 0) : '--'));
+      const rc = d.report || {};
+      tr.append(_el('td', null, rc.n ? `${rc.pct}% (${rc.right}/${rc.n})` : '--'));
+      const a = d.variants.live.accounts, b = d.variants[alt.key || 'alt'].accounts;
+      tr.append(cell(a.m1.pnl), cell(b.m1.pnl), cell(a.m10.pnl), cell(b.m10.pnl));
+      table.append(tr);
+    });
+    const tot = document.createElement('tr');
+    tot.className = 'lab-total';
+    tot.append(_el('td', null, T.total), _el('td', null, ''), _el('td', null, ''));
+    const tl = r.totals.live, ta = r.totals[alt.key || 'alt'];
+    tot.append(cell(tl.m1), cell(ta.m1), cell(tl.m10), cell(ta.m10));
+    table.append(tot);
+  }
+}
+
+async function fetchLab() {
+  try {
+    const res = await fetch('/api/lab', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    _lab = await res.json();
+    renderLab();
+  } catch (e) {
+    console.error('fetchLab error:', e);
+    if (!_lab) setText('labAbout', LAB_TXT[_briefLang].err);
+  }
+  clearTimeout(_labTimer);
+  _labTimer = setTimeout(fetchLab, _lab && _lab.status && _lab.status.running ? 30000 : 600000);
+}
+
+(function () {
+  const btn = document.getElementById('labRunBtn');
+  if (btn) btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/lab/run', { method: 'POST' });
+      const j = await res.json();
+      setText('labStatus', (j.message && (j.message[_briefLang] || j.message.en)) || '');
+    } catch (e) {
+      console.error('lab run error:', e);
+    }
+    setTimeout(fetchLab, 1500);
+  });
+})();
+
 // === INIT ===
+fetchLab();
 fetchVirtual();
 setInterval(fetchVirtual, VIRTUAL_POLL_MS);
 fetchBrief();

@@ -12,7 +12,9 @@ from models import Trade
 from strategy import shared_state
 import trading
 import brief
+import replay
 import virtual
+from database import SessionLocal
 from datetime import date
 from fastapi import HTTPException
 from config import AUTO_TRADE_ENABLED, MAX_DAILY_LOSS, get_ist_now
@@ -206,3 +208,17 @@ def brief_rebuild(day: str = None, db: Session = Depends(get_db)):
 def virtual_accounts(db: Session = Depends(get_db)):
     """Virtual-money paper accounts, one per stage of the 1000% plan (read-only)."""
     return virtual.summary(db, shared_state.get("spot", 0) or 0, shared_state.get("vix"))
+
+
+# ─── Replay lab (परख-प्रयोगशाला) ──────────────────────────────────────
+@router.get("/api/lab")
+def lab_latest(db: Session = Depends(get_db)):
+    """Newest replay-lab result (last 5 days, live vs candidate rules) and the lab's status."""
+    return replay.latest(db)
+
+
+@router.post("/api/lab/run")
+def lab_run():
+    """Start a replay now — only outside market hours, one at a time, at most every 15 min."""
+    started, reason = replay.start(SessionLocal, "manual")
+    return {"started": started, "reason": reason, "message": replay.MESSAGES.get(reason)}

@@ -22,6 +22,9 @@ This ZIP contains the **complete, fully-fixed codebase** of your GOAT PRO Instit
 | `trading.py` | 14.1 KB | Paper trade logic — open/close, risk, auto-signal processing |
 | `indicators.py` | 2.0 KB | RSI / EMA / VWAP / MACD / Supertrend calculation helpers |
 | `dashboard.html` | 50.5 KB | Full 47 KB HTML/CSS/JS dashboard UI |
+| `brief.py` | — | Daily Brief: end-of-day summary, virtual accounts, engine report card |
+| `virtual.py` | — | Five virtual-money accounts of the 1000% plan (NIFTY options, ATR stops) |
+| `replay.py` | — | Replay lab: the last 5 days replayed through the live code, live vs candidate rules |
 | `requirements.txt` | 0.3 KB | Python dependencies for Render |
 | `render.yaml` | 0.7 KB | Render Blueprint config (optional) |
 
@@ -126,6 +129,11 @@ An educational end-of-day summary of **your own paper trades** and of **what the
 
 Contents: NIFTY / BANKNIFTY / INDIA VIX day (Yahoo daily candles), paper P&L in ₹ (points × lot 65), win rate, open trades, engine checks (LONG / SHORT / WAIT / NO_DATA), first directional signal, LONG↔SHORT flips, minutes without data, daily-loss-limit use, FII/DII (today only), day high/low and max pain. New tables are created automatically on startup; existing tables are not touched.
 
+Since 22 Dec 2026 (brief `version` 2) it also has:
+- **Virtual accounts** — each account's trades, wins and P&L for the day; when no paper trade was taken the headline shows the ₹10K virtual account instead of "Paper P&L ₹0 · 0 trades".
+- **Engine report card** — for every LONG/SHORT check, was NIFTY on the signal's side 30 minutes later (`report`: n, right, pct, avg_pts). It grades the engine, not a trade. On 21 Dec 2026 it was 39%.
+- A saved brief of today in the old format is rebuilt once in the new one.
+
 ## Hosting
 
 | Part | Where |
@@ -150,8 +158,8 @@ engine's NIFTY signal by themselves, the way a retail trader practically can. No
 | --- | --- |
 | Instrument | NIFTY weekly **ATM option buy** — CE on LONG, PE on SHORT, real lot size 65 |
 | Option price | Black-Scholes with India VIX as volatility, time to weekly expiry (Tuesday 15:30); 0.5-point slippage each side — an estimate |
-| Entry | New engine check LONG/SHORT with confidence ≥ 4, 09:30–14:45 IST, fresh candles only |
-| Stop | On NIFTY: 1.5 × ATR(14) of 5-min candles (at least 10 points, no cap; the 9:15 bar with the pre-open gap is left out). At +1R → breakeven, then trails 1.5 × ATR behind the best price. No fixed target |
+| Entry | New engine check LONG/SHORT with confidence ≥ 4, 09:45–14:45 IST, fresh candles only |
+| Stop | On NIFTY: 1.5 × ATR(14) of 5-min candles (at least 10 points, no cap; the 9:15 bar and, early in the day, the 9:15 candle with the pre-open jump are always left out). At +1R → breakeven, then trails 1.5 × ATR behind the best price. No fixed target |
 | Exit | Stop / trailing stop, a strong opposite signal (confidence ≥ 5/6), or 15:15 square-off (checked every 15 s) |
 | Cool-down | 10 minutes after any exit before the account enters again |
 | Expiry day (Tue) | Entries in the expiring contract until 13:30, closed by 15:00 (settlement VWAP window is 15:00–15:30; expiring index contracts stop at 15:30) |
@@ -163,3 +171,29 @@ engine's NIFTY signal by themselves, the way a retail trader practically can. No
 Tables: run 2 (from 21 Dec 2026, 11:30) in `virtual_accounts_v3` / `virtual_trades_v3`; run 1's trades stay in the `_v2` tables
 and are shown on the card as history. The original `virtual_accounts` / `virtual_trades` tables (30-point version) are unused. `GET /api/virtual` returns accounts, open trades, next-trade estimate,
 recent trades and rules. Set `VIRTUAL_TRADING=false` in Render to switch it off.
+
+Every rule change is listed in `virtual.CHANGES` (shown on the card) and is tested first in the replay lab.
+
+## Replay lab — परख-प्रयोगशाला (added 22 Dec 2026)
+
+Why: on 21 Dec 2026 rules were changed in the middle of the day after three losing trades, without testing.
+A replay later showed that change hardly helped. Now a rule goes live only after it has done better here over several days.
+
+| What | How |
+| --- | --- |
+| Data | Yahoo 1-minute NIFTY candles for the last **5 full sessions** (Yahoo keeps about 7 days), that day's opening India VIX |
+| Engine | `strategy.compute_real_signal()` every 3 minutes with that day's opening range — the live code, nothing copied |
+| Accounts | `virtual.on_signal()` / `on_price()` (4 price checks a minute) with `rules=…, replay=True`: own in-memory database, own rule set, live accounts and dashboard untouched; every day starts from fresh balances |
+| Compared | Live rules vs `replay.ALT` (role `candidate` before a change, `previous` after one) |
+| Verdict | Pass only if better in total for both ₹10K and ₹4L accounts, and worse on no more days than better |
+| Report card | Per day: how often NIFTY was on the signal's side 30 minutes later |
+| When | By itself once a weekday after **15:55 IST**; `POST /api/lab/run` (dashboard ▶ button) outside 9:00–15:35, at most every 15 min |
+| Read | `GET /api/lab` → `{status, result, candidate}`; results kept in the `lab_runs` table (last 30) |
+| Dashboard | **🔬 Replay Lab** card below the virtual accounts |
+
+Limits: option prices are Black-Scholes estimates; one price path per minute stands in for the 15-second polls; 5 days is a small sample — a pass means "worth trying", not "proven".
+
+### Engine fixes (22 Dec 2026)
+- **ORB** is now the real opening range, the first 15 minutes **9:15–9:30**. The old window (9:00–9:15) held only the single 9:15 candle in Yahoo's data, so on 21 Dec "ORB breakdown" was true all day and gave every SHORT a free point. The range is forgotten when a new day starts and is never taken from yesterday's candles before the open.
+- `compute_real_signal(candles, spot, orb=…, publish=False)` lets the lab pass the day's range and keeps the dashboard's indicator panel as it is.
+

@@ -5,6 +5,7 @@ SignalLog    : one row per engine signal check during market hours (for the Dail
 DailyBrief   : the saved end-of-day brief, one row per IST trading day
 VirtualAccount / VirtualTrade : virtual-money paper accounts that follow the
                "1000% Capital Growth Plan" stages (see virtual.py)
+LabRun       : results of the replay lab (see replay.py)
 """
 
 from sqlalchemy import Column, Integer, Float, String, DateTime, Date, Text
@@ -94,3 +95,13 @@ class VirtualTrade(Base):
     cost_rs = Column(Float, nullable=True)
     pnl_rs = Column(Float, nullable=True)           # after costs
     status = Column(String(10), default="OPEN", index=True)  # OPEN or CLOSED
+
+
+class LabRun(Base):
+    """One run of the replay lab (replay.py): the last few days replayed with the live
+    rules and a candidate rule set. The result is kept as JSON text."""
+    __tablename__ = "lab_runs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+    payload = Column(Text, nullable=False)

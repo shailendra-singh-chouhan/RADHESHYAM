@@ -4,7 +4,9 @@ GOAT PRO — Daily Brief
 An educational end-of-day summary of the user's own PAPER trades and of what the
 GOAT PRO engine saw during the day. It is built only from:
   * the trades table (paper trades),
-  * the signal_logs table (every engine check during market hours),
+  * the virtual_trades table (the five virtual-money accounts of the 1000% plan),
+  * the signal_logs table (every engine check during market hours) — also for the
+    engine's report card: was NIFTY on the signal's side 30 minutes later?
   * Yahoo Finance daily candles (NIFTY, BANKNIFTY, INDIA VIX),
   * today's live context already held in strategy.shared_state (FII/DII, PCR, max pain, global).
 
@@ -31,6 +33,8 @@ from models import Trade, SignalLog, DailyBrief
 logger = logging.getLogger(__name__)
 
 EOD_HOUR, EOD_MINUTE = 15, 50          # after the 15:30-15:40 closing auction + 15:45 matching, so the NIFTY close is final
+BRIEF_VERSION = 2                      # 2: virtual accounts + engine report card (22 Dec 2026)
+REPORT_MINUTES = 30                    # report card horizon
 INDEX_TICKERS = {"nifty": "^NSEI", "banknifty": "^NSEBANK", "vix": "^INDIAVIX"}
 LIVE_CACHE_SECONDS = 120
 
@@ -71,6 +75,15 @@ def _fmt_rs(x):
 def _fmt_pts(x):
     sign = "+" if x > 0 else ("−" if x < 0 else "")
     return f"{sign}{abs(x):,.1f}"
+
+
+def _short_rs(x):
+    """10000 -> ₹10K, 150000 -> ₹1.5L, 400000 -> ₹4L."""
+    x = float(x or 0)
+    if x >= 100000:
+        v = x / 100000
+        return f"₹{v:.1f}".rstrip("0").rstrip(".") + "L"
+    return f"₹{x / 1000:.0f}K"
 
 
 def _fmt_pct(x):
@@ -209,6 +222,65 @@ def _signal_part(signals):
     }
 
 
+def _aware_utc(ts):
+    if ts is None:
+        return None
+    if isinstance(ts, str):
+        try:
+            ts = dt.datetime.fromisoformat(ts)
+        except ValueError:
+            return None
+    return ts if ts.tzinfo else ts.replace(tzinfo=dt.timezone.utc)
+
+
+def _report_card(signals, minutes=REPORT_MINUTES):
+    """For each LONG/SHORT check: was NIFTY on that side `minutes` later (next logged check
+    at or after that time, within 15 minutes)? Descriptive — it grades the engine, not a trade."""
+    pts = [(_aware_utc(s.ts), s.signal, s.spot) for s in signals if s.ts is not None]
+    n = right = 0
+    total = 0.0
+    for k, (ts, sig, spot) in enumerate(pts):
+        if sig not in ("LONG", "SHORT") or not spot:
+            continue
+        target = ts + dt.timedelta(minutes=minutes)
+        later = next((x for x in pts[k + 1:] if x[0] >= target and x[2]), None)
+        if not later or later[0] - target > dt.timedelta(minutes=15):
+            continue
+        gain = (later[2] - spot) if sig == "LONG" else (spot - later[2])
+        n += 1
+        right += gain > 0
+        total += gain
+    return {"minutes": minutes, "n": n, "right": right,
+            "pct": round(right / n * 100) if n else None,
+            "avg_pts": round(total / n, 1) if n else None}
+
+
+def _virtual_part(db: Session, day: dt.date):
+    """Today's trades of the five virtual accounts (entered on `day`)."""
+    try:
+        import virtual
+        from models import VirtualTrade
+        lo = dt.datetime.combine(day - dt.timedelta(days=1), dt.time.min, tzinfo=dt.timezone.utc)
+        rows = [t for t in db.query(VirtualTrade).filter(VirtualTrade.entry_ts >= lo).all()
+                if _ist_day(t.entry_ts) == day]
+        profiles = virtual.PROFILES
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Brief: virtual part error: {e}")
+        return None
+    accounts = []
+    for p in profiles:
+        mine = [t for t in rows if t.account_key == p["key"]]
+        closed = [t for t in mine if t.status == "CLOSED"]
+        accounts.append({
+            "key": p["key"], "stage": p["stage"], "start": p["start"], "label": _short_rs(p["start"]),
+            "trades": len(mine), "closed": len(closed), "open": len(mine) - len(closed),
+            "wins": sum(1 for t in closed if (t.pnl_rs or 0) > 0),
+            "pnl_rs": round(sum((t.pnl_rs or 0) for t in closed), 2),
+        })
+    return {"trades": len(rows), "accounts": accounts}
+
+
 def _ist_time(ts):
     if ts is None:
         return None
@@ -245,7 +317,7 @@ def _context_part(day: dt.date):
         return None
 
 
-def _observations(market, tr, sg, risk, ctx, is_live):
+def _observations(market, tr, sg, risk, ctx, is_live, vp=None, rc=None):
     """Fixed rules → short facts in Hindi and English. Descriptive only, never buy/sell advice."""
     obs = []
     add = lambda hi, en: obs.append({"hi": hi, "en": en})
@@ -272,6 +344,14 @@ def _observations(market, tr, sg, risk, ctx, is_live):
     if tr["closed"] >= 3 and tr["win_rate"] is not None and tr["win_rate"] < 40:
         add(f"आज जीत-दर {tr['win_rate']:.0f}% रही — हानि वाले trades दोबारा देखने लायक हैं।",
             f"Win rate was {tr['win_rate']:.0f}% today — the losing trades are worth reviewing.")
+    if vp and vp["trades"]:
+        parts_hi = [f"{a['label']} {_fmt_rs(a['pnl_rs'])} ({a['trades']} सौदे, {a['wins']} जीत)" for a in vp["accounts"]]
+        parts_en = [f"{a['label']} {_fmt_rs(a['pnl_rs'])} ({a['trades']} trades, {a['wins']} won)" for a in vp["accounts"]]
+        add("आभासी खाते (आज): " + " · ".join(parts_hi) + "।",
+            "Virtual accounts (today): " + " · ".join(parts_en) + ".")
+        still = sum(a["open"] for a in vp["accounts"])
+        if still:
+            add(f"{still} आभासी सौदा अभी खुला है।", f"{still} virtual trade(s) still open.")
     if tr["open"]:
         add(f"दिन के अंत में {tr['open']} paper trade खुला रह गया।" if not is_live
             else f"अभी {tr['open']} paper trade खुला है।",
@@ -289,9 +369,17 @@ def _observations(market, tr, sg, risk, ctx, is_live):
             f = sg["first_signal"]
             add(f"पहला दिशा-संकेत {f['time']} पर {f['signal']} ({f['confidence']}/6) आया, NIFTY {f['spot']:,.0f} पर।",
                 f"First directional signal: {f['signal']} ({f['confidence']}/6) at {f['time']}, NIFTY at {f['spot']:,.0f}.")
-        if directional and tr["count"] == 0:
+        if directional and tr["count"] == 0 and not (vp and vp["trades"]):
             add(f"Engine ने {directional} बार दिशा-संकेत दिया, पर कोई paper trade नहीं लिया गया।",
                 f"The engine gave {directional} directional signals, but no paper trade was taken.")
+        if rc and rc["n"]:
+            add(f"Engine रिपोर्ट-कार्ड: {rc['n']} दिशा-संकेतों में से {rc['right']} ({rc['pct']}%) के {rc['minutes']} मिनट बाद "
+                f"NIFTY संकेत की दिशा में था; औसत {_fmt_pts(rc['avg_pts'])} अंक।",
+                f"Engine report card: {rc['minutes']} minutes after {rc['n']} directional signals, NIFTY was on the "
+                f"signal's side {rc['right']} times ({rc['pct']}%); average {_fmt_pts(rc['avg_pts'])} pts.")
+            if rc["n"] >= 10 and rc["pct"] < 45:
+                add("आधे से कम संकेत सही निकले — संकेत चाल के बाद आए या दिन दिशाहीन रहा।",
+                    "Fewer than half the signals were right — they came after the move, or the day had no direction.")
         if sg["flips"] >= 3:
             add(f"संकेत {sg['flips']} बार LONG↔SHORT पलटे — दिशाहीन (choppy) दिन का लक्षण।",
                 f"Signals flipped LONG↔SHORT {sg['flips']} times — a sign of a choppy, directionless day.")
@@ -328,11 +416,14 @@ def build_brief(db: Session, day: dt.date) -> dict:
 
     market = {name: _index_day(t, day) for name, t in INDEX_TICKERS.items()}
     tr = _trade_part(_trades_for(db, day))
-    sg = _signal_part(_signals_for(db, day))
+    sigs = _signals_for(db, day)
+    sg = _signal_part(sigs)
     used_pct = round(min(100.0, max(0.0, -tr["pnl_rs"]) / MAX_DAILY_LOSS * 100), 1) if MAX_DAILY_LOSS else 0.0
     risk = {"day_pnl_rs": tr["pnl_rs"], "limit_rs": MAX_DAILY_LOSS, "used_pct": used_pct,
             "hit": tr["pnl_rs"] <= -MAX_DAILY_LOSS}
     ctx = _context_part(day)
+    vp = _virtual_part(db, day)
+    rc = _report_card(sigs)
     nifty = market.get("nifty")
     levels = {
         "day_high": nifty["high"] if nifty else None,
@@ -346,12 +437,23 @@ def build_brief(db: Session, day: dt.date) -> dict:
     n_part_en = (f"NIFTY {_fmt_pct(nifty['change_pct'])} ({_fmt_pts(nifty['change'])} pts)"
                  if nifty and nifty.get("change_pct") is not None else "NIFTY data unavailable")
     wr = f"{tr['win_rate']:.0f}%" if tr["win_rate"] is not None else "—"
-    headline = {
-        "hi": f"{n_part_hi} · Paper P&L {_fmt_rs(tr['pnl_rs'])} · {tr['closed']} ट्रेड · जीत-दर {wr}",
-        "en": f"{n_part_en} · Paper P&L {_fmt_rs(tr['pnl_rs'])} · {tr['closed']} trade{'' if tr['closed'] == 1 else 's'} · win rate {wr}",
-    }
+    m1 = vp["accounts"][0] if vp and vp["trades"] and vp["accounts"] else None
+    if tr["count"] == 0 and m1:
+        headline = {
+            "hi": f"{n_part_hi} · आभासी {m1['label']} खाता {_fmt_rs(m1['pnl_rs'])} ({m1['trades']} सौदे, {m1['wins']} जीत)",
+            "en": f"{n_part_en} · Virtual {m1['label']} account {_fmt_rs(m1['pnl_rs'])} ({m1['trades']} trades, {m1['wins']} won)",
+        }
+    else:
+        headline = {
+            "hi": f"{n_part_hi} · Paper P&L {_fmt_rs(tr['pnl_rs'])} · {tr['closed']} ट्रेड · जीत-दर {wr}",
+            "en": f"{n_part_en} · Paper P&L {_fmt_rs(tr['pnl_rs'])} · {tr['closed']} trade{'' if tr['closed'] == 1 else 's'} · win rate {wr}",
+        }
+    if rc["n"]:
+        headline["hi"] += f" · संकेत {rc['pct']}% सही"
+        headline["en"] += f" · signals {rc['pct']}% right"
 
     return {
+        "version": BRIEF_VERSION,
         "date": day.isoformat(),
         "kind": kind,
         "generated_at": now.isoformat(),
@@ -359,6 +461,8 @@ def build_brief(db: Session, day: dt.date) -> dict:
         "market": market,
         "trades": tr,
         "signals": sg,
+        "virtual": vp,
+        "report": rc,
         "vs_index": {
             "index_points": round(nifty["close"] - nifty["open"], 2) if nifty else None,
             "paper_points": tr["pnl_points"],
@@ -366,9 +470,9 @@ def build_brief(db: Session, day: dt.date) -> dict:
         "risk": risk,
         "context": ctx,
         "levels": levels,
-        "observations": _observations(market, tr, sg, risk, ctx, kind == "live"),
+        "observations": _observations(market, tr, sg, risk, ctx, kind == "live", vp, rc),
         "disclaimer": DISCLAIMER,
-        "source": "GOAT PRO trades + signal log + Yahoo Finance daily candles",
+        "source": "GOAT PRO trades + virtual accounts + signal log + Yahoo Finance daily candles",
     }
 
 
@@ -430,7 +534,8 @@ def list_briefs(db: Session, limit: int = 30):
 
 def maybe_build_eod(db_session_factory):
     """Called every indicator cycle. After 15:50 IST on a weekday, build and save the
-    day's brief once. Days with no market data and no trades are skipped, not saved."""
+    day's brief once (again if today's saved one is an older format). Days with no market
+    data and no trades are skipped, not saved."""
     global _last_eod_day
     if not db_session_factory:
         return
@@ -442,9 +547,10 @@ def maybe_build_eod(db_session_factory):
         return
     db = db_session_factory()
     try:
-        if load_brief(db, day):
+        stored = load_brief(db, day)
+        if stored and int(stored.get("version") or 1) >= BRIEF_VERSION:
             _last_eod_day = day
-            return
+            return                           # an older-format brief of today is rebuilt once
         payload = build_brief(db, day)
         if not payload["market"].get("nifty") and payload["trades"]["count"] == 0:
             logger.info(f"Brief: {day} skipped (no market data, no trades)")

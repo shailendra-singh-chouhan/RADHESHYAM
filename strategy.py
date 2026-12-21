@@ -16,6 +16,7 @@ import indicators
 import trading
 import config
 import brief
+import replay
 import virtual
 from config import SYMBOLS, AUTO_TRADE_ENABLED
 
@@ -232,25 +233,47 @@ def _fetch_real_fii_dii():
     return result
 
 
-# ─── ORB Calculation ────────────────────────────────────────────────
+# ─── ORB (opening range = the first ORB_MINUTES of trading, 9:15–9:30) ─
+# Fixed 22 Dec 2026: the old window was 9:00–9:15, which in Yahoo's data holds only
+# the single 9:15 candle (it carries the pre-open jump), so on 21 Dec "ORB breakdown"
+# stayed true all day and gave every SHORT a free point. The range is now also
+# forgotten when a new day starts, and never taken from yesterday's candles.
+MARKET_OPEN_MIN = 9 * 60 + 15
 _orb_high = None
 _orb_low = None
 _orb_set = False
+_orb_day = None
+
+
+def orb_range(candles, minutes=None):
+    """(high, low) of the first `minutes` 1-minute candles from 9:15, or None until that
+    range is complete (a later candle exists). Candles: (seconds_since_midnight, o, h, l, c)."""
+    minutes = minutes or config.ORB_MINUTES
+    start, end = MARKET_OPEN_MIN, MARKET_OPEN_MIN + minutes
+    first = [c for c in candles or [] if start <= c[0] // 60 < end]
+    if not first or not any(c[0] // 60 >= end for c in candles):
+        return None
+    return max(c[2] for c in first), min(c[3] for c in first)
 
 
 def _update_orb(candles):
-    """Update ORB high/low from first 15-min candles (9:00-9:15 AM IST window)."""
-    global _orb_high, _orb_low, _orb_set
+    """Set today's opening range once it is complete (live engine only)."""
+    global _orb_high, _orb_low, _orb_set, _orb_day
+    now = config.get_ist_now()
+    if _orb_day != now.date():               # new trading day: forget yesterday's range
+        _orb_high = _orb_low = None
+        _orb_set = False
+        _orb_day = now.date()
     if _orb_set or not candles:
         return
-    now = config.get_ist_now()
-    if now.hour > 9 or (now.hour == 9 and now.minute > 20):
-        first_candles = [c for c in candles if 540 <= c[0] // 60 <= 555]
-        if first_candles:
-            _orb_high = max(c[2] for c in first_candles)
-            _orb_low = min(c[3] for c in first_candles)
-            _orb_set = True
-            logger.info(f"ORB set: H={_orb_high} L={_orb_low}")
+    now_s = now.hour * 3600 + now.minute * 60
+    if not (now_s - 600 <= candles[-1][0] <= now_s + 120):
+        return                               # before the open Yahoo still returns yesterday's candles
+    rng = orb_range(candles)
+    if rng:
+        _orb_high, _orb_low = rng
+        _orb_set = True
+        logger.info(f"ORB set: H={_orb_high} L={_orb_low}")
 
 
 def _no_data_signal(reason):
@@ -260,8 +283,14 @@ def _no_data_signal(reason):
             "data_age_seconds": None}
 
 
-def compute_real_signal(candles, spot):
-    """Compute GOAT signal from indicators."""
+_LIVE_ORB = object()
+
+
+def compute_real_signal(candles, spot, orb=_LIVE_ORB, publish=True):
+    """Compute GOAT signal from indicators.
+
+    orb: the live engine leaves it out and the day's stored range is used; the replay lab
+    passes (high, low) or None. publish=False keeps the dashboard's indicator panel as it is."""
     if not candles or len(candles) < 21:
         return _no_data_signal("Not enough candles")
 
@@ -277,11 +306,12 @@ def compute_real_signal(candles, spot):
     st_trend, st_val = indicators.calc_supertrend(highs, lows, closes, 10, 3)
 
     # ORB with buffer: must clear the range by 20% of its width (min 15 pts)
+    orb_hi, orb_lo = (_orb_high, _orb_low) if orb is _LIVE_ORB else (orb or (None, None))
     orb_breakdown = orb_breakout = False
-    if _orb_high and _orb_low:
-        buf = max(config.ORB_MIN_BUFFER, config.ORB_BUFFER_PCT * (_orb_high - _orb_low))
-        orb_breakdown = spot < _orb_low - buf
-        orb_breakout = spot > _orb_high + buf
+    if orb_hi and orb_lo:
+        buf = max(config.ORB_MIN_BUFFER, config.ORB_BUFFER_PCT * (orb_hi - orb_lo))
+        orb_breakdown = spot < orb_lo - buf
+        orb_breakout = spot > orb_hi + buf
     below_vwap = spot < vwap
     above_vwap = spot > vwap
     ema_bearish = ema9 < ema21
@@ -322,14 +352,15 @@ def compute_real_signal(candles, spot):
         checklist = {}
         note = f"No strong signal (short={short_score}, long={long_score})"
 
-    shared_state["indicators"] = {
-        "rsi": round(rsi, 1),
-        "ema9": round(ema9, 2),
-        "ema21": round(ema21, 2),
-        "vwap_approx": round(vwap, 2),
-        "macd": {"macd": round(macd_line, 2), "signal": round(signal_line, 2)},
-        "supertrend": {"trend": st_trend, "value": round(st_val, 2)}
-    }
+    if publish:
+        shared_state["indicators"] = {
+            "rsi": round(rsi, 1),
+            "ema9": round(ema9, 2),
+            "ema21": round(ema21, 2),
+            "vwap_approx": round(vwap, 2),
+            "macd": {"macd": round(macd_line, 2), "signal": round(signal_line, 2)},
+            "supertrend": {"trend": st_trend, "value": round(st_val, 2)}
+        }
 
     return {"signal": sig, "confidence": conf, "checklist": checklist, "note": note,
             "data_source": shared_state.get("data_source", "UNKNOWN"),
@@ -377,8 +408,10 @@ def indicator_poller(db_session_factory=None):
 
     while _thread_running:
         try:
-            # Daily Brief: after 15:40 IST, build and save today's brief once
+            # Daily Brief: after 15:50 IST, build and save today's brief once
             brief.maybe_build_eod(db_session_factory)
+            # Replay lab: after 15:55 IST, replay the last 5 days once (own thread, own DB)
+            replay.maybe_run_daily(db_session_factory)
 
             spot = shared_state.get("spot", 0)
             if spot <= 0:
