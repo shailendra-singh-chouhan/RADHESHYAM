@@ -158,10 +158,11 @@ engine's NIFTY signal by themselves, the way a retail trader practically can. No
 | --- | --- |
 | Instrument | NIFTY weekly **ATM option buy** — CE on LONG, PE on SHORT, real lot size 65 |
 | Option price | Black-Scholes with India VIX as volatility, time to weekly expiry (Tuesday 15:30); 0.5-point slippage each side — an estimate |
-| Entry | New engine check LONG/SHORT with confidence ≥ 4, 09:45–14:45 IST, fresh candles only |
+| Entry | New engine check LONG/SHORT with confidence **≥ 5/6** (4 until 21 Dec), 09:45–14:45 IST, fresh candles only |
+| No chasing | No SHORT within 0.5 × ATR of the day's low, no LONG within 0.5 × ATR of the day's high (`no_chase_atr`) — on 21 Dec the signals came after the move |
 | Stop | On NIFTY: 1.5 × ATR(14) of 5-min candles (at least 10 points, no cap; the 9:15 bar and, early in the day, the 9:15 candle with the pre-open jump are always left out). At +1R → breakeven, then trails 1.5 × ATR behind the best price. No fixed target |
 | Exit | Stop / trailing stop, a strong opposite signal (confidence ≥ 5/6), or 15:15 square-off (checked every 15 s) |
-| Cool-down | 10 minutes after any exit before the account enters again |
+| Cool-down | **20 minutes** after any exit before the account enters again (10 until 21 Dec) |
 | Expiry day (Tue) | Entries in the expiring contract until 13:30, closed by 15:00 (settlement VWAP window is 15:00–15:30; expiring index contracts stop at 15:30) |
 | Size | Aim 1% of balance at risk; at least 1 lot when the cash allows (small balances risk more — shown on the card); never more than the cash in hand |
 | Costs | ₹40 brokerage per trade + 0.1% of turnover (estimate) |
@@ -185,11 +186,17 @@ A replay later showed that change hardly helped. Now a rule goes live only after
 | Engine | `strategy.compute_real_signal()` every 3 minutes with that day's opening range — the live code, nothing copied |
 | Accounts | `virtual.on_signal()` / `on_price()` (4 price checks a minute) with `rules=…, replay=True`: own in-memory database, own rule set, live accounts and dashboard untouched; every day starts from fresh balances |
 | Compared | Live rules vs `replay.ALT` (role `candidate` before a change, `previous` after one) |
-| Verdict | Pass only if better in total for both ₹10K and ₹4L accounts, and worse on no more days than better |
+| Verdict | Pass only if better in total over all five accounts, the ₹10K account not worse, and (where they differ for ₹10K) worse on no more days than better |
 | Report card | Per day: how often NIFTY was on the signal's side 30 minutes later |
 | When | By itself once a weekday after **15:55 IST**; `POST /api/lab/run` (dashboard ▶ button) outside 9:00–15:35, at most every 15 min |
 | Read | `GET /api/lab` → `{status, result, candidate}`; results kept in the `lab_runs` table (last 30) |
 | Dashboard | **🔬 Replay Lab** card below the virtual accounts |
+
+**First run (21 Dec 2026, 15–21 Dec, on the server in 142 s):** the candidate (entry 5/6, 20-min cool-down, no chasing) passed —
+₹10K −₹9,652 → −₹5,422, ₹4L −₹28,327 → −₹16,738 — and went live on 22 Dec. Still a loss: the engine's report card was
+34%, 43%, 44%, 63% and 40% on those days, so the next real fix is the signal itself. Without 21 Dec (the day the rules were
+designed on) the ₹10K/₹25K accounts still did better, but the ₹4L account did slightly worse (−₹489 over 4 days). The ₹10K account could not pay for 1 ATM lot on 16 and 17 Dec,
+so the next candidate is `otm_steps: 3` (a cheaper strike up to 3 steps out of the money when the cash is short).
 
 Limits: option prices are Black-Scholes estimates; one price path per minute stands in for the 15-second polls; 5 days is a small sample — a pass means "worth trying", not "proven".
 

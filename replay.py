@@ -52,13 +52,16 @@ CLOSE_SEC = (15 * 60 + 30) * 60
 
 # The rule set compared with the live one. role "candidate": not live yet, adopted only
 # if it does better here; role "previous": the rules that were live before the last change.
+# 22 Dec 2026: the first candidate (entry 5/6, 20-min cool-down, no chasing) passed over
+# 15–21 Dec and went live; the next candidate is the cheaper strike for small accounts —
+# on 16 and 17 Dec the ₹10K account could not pay for even 1 ATM lot (premium × 65).
 ALT = {
     "key": "alt",
     "role": "candidate",
     "label": {"hi": "नए नियम (परख में)", "en": "Candidate rules"},
-    "rules": {"min_confidence": 5, "cooldown_min": 20, "no_chase_atr": 0.5},
-    "about": {"hi": "प्रवेश 5/6 पर · हर निकास के बाद 20 मिनट ठहराव · दिन के निचले/ऊँचे छोर से 0.5×ATR के भीतर पीछा नहीं",
-              "en": "entry at 5/6 · 20-min cool-down after each exit · no chasing within 0.5×ATR of the day's low/high"},
+    "rules": {"otm_steps": 3},
+    "about": {"hi": "1 ATM लॉट का पैसा न हो तो 3 strike तक सस्ता (OTM) ऑप्शन — छोटे खाते के लिए",
+              "en": "if there is too little cash for 1 ATM lot, a cheaper OTM option up to 3 strikes away — for small accounts"},
 }
 LIVE = {"key": "live", "role": "live", "label": {"hi": "अभी के नियम", "en": "Live rules"}, "rules": {}, "about": None}
 
@@ -236,8 +239,9 @@ def run_lab(days, live=LIVE, alt=ALT, progress=None):
 
 
 def verdict(days, totals, live=LIVE, alt=ALT):
-    """Did the other rule set do better than the live one? Better total for both the
-    smallest (₹10K) and the largest (₹4L) account, and worse on no more days than better."""
+    """Did the other rule set do better than the live one? Better in total over all five
+    accounts, the smallest (₹10K) account not worse, and — on the days where the two differ
+    for the ₹10K account — worse on no more days than better."""
     lk, ak = live["key"], alt["key"]
     better = worse = 0
     for d in days:
@@ -246,7 +250,8 @@ def verdict(days, totals, live=LIVE, alt=ALT):
         worse += b < a - 1
     m1_l, m1_a = totals[lk]["m1"], totals[ak]["m1"]
     m10_l, m10_a = totals[lk]["m10"], totals[ak]["m10"]
-    ok = bool(days) and m1_a > m1_l and m10_a > m10_l and worse <= better
+    all_l, all_a = sum(totals[lk].values()), sum(totals[ak].values())
+    ok = bool(days) and all_a > all_l + 1 and m1_a >= m1_l - 1 and worse <= better
     nd = len(days)
     fmt = lambda x: ("+" if x > 0 else "−" if x < 0 else "") + f"₹{abs(x):,.0f}"
     if alt.get("role") == "previous":

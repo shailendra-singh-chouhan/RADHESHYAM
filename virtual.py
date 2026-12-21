@@ -23,7 +23,8 @@ Practical model (v2):
   * Exit: stop / trailing stop, a STRONG opposite engine signal (confidence
     >= 5 of 6), or 15:15 square-off. A weak flip (4/6) no longer closes a trade —
     on 21 Dec 2026 such flips caused 3 whipsaw losses in every account.
-  * Cool-down: after any exit, an account waits 10 minutes before a new entry.
+  * Cool-down: after any exit, an account waits 20 minutes before a new entry
+    (10 until 21 Dec 2026).
   * Expiry day (NIFTY weekly expiry, Tuesday): new trades in the expiring
     contract only until 13:30 ("expiry scalping"), and it is closed by 15:00 —
     before the 15:00–15:30 window whose VWAP sets the final settlement, and
@@ -33,11 +34,12 @@ Practical model (v2):
     (with a small balance 1 lot is more than 1% — the card shows the real %).
     Never more than the cash in hand (₹80 kept back for charges).
   * Costs: ₹40 brokerage per trade + 0.1% of turnover (taxes/charges, estimate).
-  * Entries 09:45–14:45 on a new engine check (confidence >= min_confidence),
+  * Entries 09:45–14:45 on a new engine check with confidence >= 5 of 6 (4 until
+    21 Dec 2026),
     fresh candles only (no trades on holidays / stale data). No cap on the
     number of trades and no daily loss stop: only the cool-down spaces them.
-    With no_chase_atr set, no SHORT within that many ATR of the day's low (no
-    LONG near the high): on 21 Dec 2026 the signals came after the move.
+    No SHORT within 0.5 x ATR of the day's low (no LONG near the high,
+    no_chase_atr): on 21 Dec 2026 the signals came after the move.
   * Every rule change is listed in CHANGES and tested first in the replay lab
     (replay.py), which runs this same code over the last 5 days with its own
     rule set and database (on_signal / on_price with rules=..., replay=True).
@@ -55,7 +57,7 @@ import threading
 from sqlalchemy import text
 
 import config
-from config import IST, NIFTY_LOT_SIZE, MIN_SIGNAL_CONFIDENCE
+from config import IST, NIFTY_LOT_SIZE
 from models import VirtualAccount, VirtualTrade
 
 logger = logging.getLogger(__name__)
@@ -76,10 +78,11 @@ RULES = {
     "breakeven_at_r": 1.0,
     "trail_atr_mult": 1.5,
     "max_losses_per_day": None, # no daily loss stop
-    "min_confidence": MIN_SIGNAL_CONFIDENCE,
+    "min_confidence": 5,        # 22 Dec 2026 (was 4 = MIN_SIGNAL_CONFIDENCE): passed the 5-day replay
     "reverse_min_confidence": 5,
-    "cooldown_min": 10,
-    "no_chase_atr": None,       # skip a SHORT within this many ATR of the day's low (LONG: of the high); None = off
+    "cooldown_min": 20,         # 22 Dec 2026 (was 10)
+    "no_chase_atr": 0.5,        # 22 Dec 2026: no SHORT within 0.5 x ATR of the day's low (no LONG near the high); None = off
+    "otm_steps": 0,             # too little cash for 1 ATM lot: try up to this many 50-pt OTM strikes (0 = ATM only)
     "entry_from": "09:45",      # 22 Dec 2026: after 9:30 the early ATR still carried the opening jump (a 105-pt stop on 21 Dec)
     "entry_until": "14:45",
     "square_off": "15:15",
@@ -116,8 +119,12 @@ MODEL = "v4-options-atr-lab"
 # Every rule change, newest first — shown on the dashboard so the balances can be read honestly.
 CHANGES = [
     {"date": "2026-12-22",
-     "hi": "गलतियाँ ठीक: ORB अब 9:15–9:30 की असली रेंज से (पहले सिर्फ़ 9:15 की एक कैंडल) · सुबह के ATR में 9:15 की उछाल वाली कैंडल नहीं · प्रवेश 9:45 से",
-     "en": "Fixes: ORB now from the real 9:15–9:30 range (was only the 9:15 candle) · early ATR leaves out the 9:15 jump candle · entries from 9:45"},
+     "hi": "गलतियाँ ठीक: ORB अब 9:15–9:30 की असली रेंज से (पहले सिर्फ़ 9:15 की एक कैंडल) · सुबह के ATR में 9:15 की उछाल वाली कैंडल नहीं · प्रवेश 9:45 से · "
+           "नए नियम (5 दिन की परख में पास): प्रवेश 5/6 पर · हर निकास के बाद 20 मिनट ठहराव · दिन के निचले/ऊँचे छोर से 0.5×ATR के भीतर पीछा नहीं "
+           "(परख: ₹10K −₹9,652 → −₹5,422, ₹4L −₹28,327 → −₹16,738 — घाटा घटा, ख़त्म नहीं)",
+     "en": "Fixes: ORB now from the real 9:15–9:30 range (was only the 9:15 candle) · early ATR leaves out the 9:15 jump candle · entries from 9:45 · "
+           "new rules (passed the 5-day replay): entry at 5/6 · 20-min cool-down after each exit · no chasing within 0.5×ATR of the day's low/high "
+           "(replay: ₹10K −₹9,652 → −₹5,422, ₹4L −₹28,327 → −₹16,738 — smaller loss, still a loss)"},
     {"date": "2026-12-21",
      "hi": "दूसरा प्रयोग (11:32 से): उल्टा संकेत 5/6 पर ही सौदा बंद, हर निकास के बाद 10 मिनट ठहराव, रोज़ की हानि-रोक नहीं",
      "en": "Run 2 (from 11:32): an opposite signal closes only at 5/6, 10-min cool-down after each exit, no daily loss stop"},
@@ -249,10 +256,12 @@ def _charges(premium_in, premium_out, qty, R=None):
 
 
 def plan_trade(equity, direction, spot, atr, vix, now, R=None):
-    """Work out one practical trade, or (None, reason)."""
+    """Work out one practical trade, or (None, reason). ATM strike; with otm_steps set and
+    too little cash for 1 ATM lot, the nearest cheaper out-of-the-money strike (50-pt steps)
+    that 1 lot fits into — what a small account can actually buy."""
     R = R or RULES
     opt = "CE" if direction == "LONG" else "PE"
-    strike = int(round(spot / 50) * 50)
+    atm = int(round(spot / 50) * 50)
     expiry = next_expiry(now, R)
     t = _years_to(expiry, now)
     iv = float(vix) if vix and vix > 0 else R["default_iv"]
@@ -261,20 +270,24 @@ def plan_trade(equity, direction, spot, atr, vix, now, R=None):
         r_pts = min(r_pts, R["sl_max_pts"])
     stop = spot - r_pts if direction == "LONG" else spot + r_pts
     slip = R["slippage_pts"]
-    premium = round(bs_price(spot, strike, t, iv, opt, R) + slip, 2)
-    prem_stop = max(0.05, bs_price(stop, strike, max(t - MIN_T, MIN_T), iv, opt, R) - slip)
     lot = NIFTY_LOT_SIZE
-    loss_per_lot = (premium - prem_stop) * lot + R["charges_pct"] / 100 * (premium + prem_stop) * lot
-    lots_cash = int((equity - R["cash_buffer_rs"]) // (premium * lot * (1 + R["charges_pct"] / 100)))
-    if lots_cash < 1:
+    for k in range(0, int(R.get("otm_steps") or 0) + 1):
+        strike = atm + 50 * k if direction == "LONG" else atm - 50 * k
+        premium = round(bs_price(spot, strike, t, iv, opt, R) + slip, 2)
+        lots_cash = int((equity - R["cash_buffer_rs"]) // (premium * lot * (1 + R["charges_pct"] / 100)))
+        if lots_cash >= 1:
+            break
+    else:
         return None, "cash"
+    prem_stop = max(0.05, bs_price(stop, strike, max(t - MIN_T, MIN_T), iv, opt, R) - slip)
+    loss_per_lot = (premium - prem_stop) * lot + R["charges_pct"] / 100 * (premium + prem_stop) * lot
     budget = equity * R["risk_pct"] / 100 - R["brokerage_rs"]
     lots_risk = int(budget // loss_per_lot) if budget > 0 and loss_per_lot > 0 else 0
     lots = max(1, min(lots_risk, lots_cash))
     risk_rs = round(lots * loss_per_lot + R["brokerage_rs"], 2)
     return {"opt": opt, "strike": strike, "expiry": expiry, "iv": round(iv, 2), "atr": round(atr, 2),
             "risk_pts": round(r_pts, 2), "stop": round(stop, 2), "premium": premium, "lots": lots,
-            "qty": lots * lot, "risk_rs": risk_rs,
+            "qty": lots * lot, "risk_rs": risk_rs, "otm": strike != atm,
             "risk_pct": round(risk_rs / equity * 100, 2) if equity else None}, None
 
 

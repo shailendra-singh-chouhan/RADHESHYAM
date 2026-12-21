@@ -1076,7 +1076,8 @@ function renderLab() {
   if (!x) return;
   const st = x.status || {};
   if (btn) { btn.textContent = st.running ? T.running : T.run; btn.disabled = !!st.running || !st.can_run; }
-  setText('labAbout', T.about(x.candidate || {}));
+  const shown = x.result && x.result.variants && x.result.variants[1];
+  setText('labAbout', T.about(shown || x.candidate || {}));
   setText('labStatus', T.status(st));
   const r = x.result;
   const table = document.getElementById('labTable');
