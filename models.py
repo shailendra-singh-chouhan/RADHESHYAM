@@ -48,7 +48,7 @@ class DailyBrief(Base):
 
 class VirtualAccount(Base):
     """One virtual-money account per stage of the 1000% plan. Money is not real."""
-    __tablename__ = "virtual_accounts_v2"
+    __tablename__ = "virtual_accounts_v3"
 
     id = Column(Integer, primary_key=True, index=True)
     key = Column(String(10), nullable=False, unique=True, index=True)   # m1, m3, m5, m7, m10
@@ -62,12 +62,13 @@ class VirtualAccount(Base):
     day_losses = Column(Integer, default=0)
     day_stop = Column(String(20), nullable=True)    # why entries stopped today
     note = Column(String(40), nullable=True)        # last reason a signal was skipped (e.g. not enough cash)
+    last_exit = Column(DateTime(timezone=True), nullable=True)  # for the cool-down after each exit
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
 class VirtualTrade(Base):
     """A virtual NIFTY weekly ATM option buy (CE on LONG, PE on SHORT)."""
-    __tablename__ = "virtual_trades_v2"
+    __tablename__ = "virtual_trades_v3"
 
     id = Column(Integer, primary_key=True, index=True)
     account_key = Column(String(10), nullable=False, index=True)

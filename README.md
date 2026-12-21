@@ -151,14 +151,15 @@ engine's NIFTY signal by themselves, the way a retail trader practically can. No
 | Instrument | NIFTY weekly **ATM option buy** — CE on LONG, PE on SHORT, real lot size 65 |
 | Option price | Black-Scholes with India VIX as volatility, time to weekly expiry (Tuesday 15:30); 0.5-point slippage each side — an estimate |
 | Entry | New engine check LONG/SHORT with confidence ≥ 4, 09:30–14:45 IST, fresh candles only |
-| Stop | On NIFTY: 1.5 × ATR(14) of 5-min candles (15–80 points). At +1R → breakeven, then trails 1.5 × ATR behind the best price. No fixed target |
-| Exit | Stop / trailing stop, opposite signal, or 15:15 square-off (checked every 15 s) |
+| Stop | On NIFTY: 1.5 × ATR(14) of 5-min candles (at least 10 points, no cap; the 9:15 bar with the pre-open gap is left out). At +1R → breakeven, then trails 1.5 × ATR behind the best price. No fixed target |
+| Exit | Stop / trailing stop, a strong opposite signal (confidence ≥ 5/6), or 15:15 square-off (checked every 15 s) |
+| Cool-down | 10 minutes after any exit before the account enters again |
 | Expiry day (Tue) | Entries in the expiring contract until 13:30, closed by 15:00 (settlement VWAP window is 15:00–15:30; expiring index contracts stop at 15:30) |
 | Size | Aim 1% of balance at risk; at least 1 lot when the cash allows (small balances risk more — shown on the card); never more than the cash in hand |
 | Costs | ₹40 brokerage per trade + 0.1% of turnover (estimate) |
-| Day limit | Done for the day after 3 losing trades. No cap on the number of trades |
+| Day limit | None: no trade cap, no daily loss stop (since run 2) |
 | Not simulated yet | Multi-market / Smart Money (Month 5–6), commodity (Month 7–9) |
 
-Tables: `virtual_accounts_v2`, `virtual_trades_v2` (the first, unused `virtual_accounts` / `virtual_trades` tables from
-the 30-point-stop version can be dropped). `GET /api/virtual` returns accounts, open trades, next-trade estimate,
+Tables: run 2 (from 21 Dec 2026, 11:30) in `virtual_accounts_v3` / `virtual_trades_v3`; run 1's trades stay in the `_v2` tables
+and are shown on the card as history. The original `virtual_accounts` / `virtual_trades` tables (30-point version) are unused. `GET /api/virtual` returns accounts, open trades, next-trade estimate,
 recent trades and rules. Set `VIRTUAL_TRADING=false` in Render to switch it off.

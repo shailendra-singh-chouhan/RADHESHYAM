@@ -15,10 +15,15 @@ Practical model (v2):
   * Option price: Black-Scholes with India VIX as volatility, time to the
     weekly expiry (Tuesday 15:30 IST). An estimate — real premiums differ a
     little (skew, bid/ask). Slippage 0.5 premium point on each side.
-  * Stop: on NIFTY itself, 1.5 × ATR(14) of 5-minute candles (15–80 points).
+  * Stop: on NIFTY itself, 1.5 × ATR(14) of 5-minute candles (no upper cap,
+    10 points at least). The 9:15–9:20 bar is left out of the ATR once there
+    are enough bars: it carries the pre-open gap and would inflate the stop.
     At +1R the stop moves to entry (breakeven); after that it trails
     1.5 × ATR behind the best NIFTY price. No fixed target — winners run.
-  * Exit: stop / trailing stop, an opposite engine signal, or 15:15 square-off.
+  * Exit: stop / trailing stop, a STRONG opposite engine signal (confidence
+    >= 5 of 6), or 15:15 square-off. A weak flip (4/6) no longer closes a trade —
+    on 21 Dec 2026 such flips caused 3 whipsaw losses in every account.
+  * Cool-down: after any exit, an account waits 10 minutes before a new entry.
   * Expiry day (NIFTY weekly expiry, Tuesday): new trades in the expiring
     contract only until 13:30 ("expiry scalping"), and it is closed by 15:00 —
     before the 15:00–15:30 window whose VWAP sets the final settlement, and
@@ -30,7 +35,9 @@ Practical model (v2):
   * Costs: ₹40 brokerage per trade + 0.1% of turnover (taxes/charges, estimate).
   * Entries 09:30–14:45 on a new engine check (confidence >= MIN_SIGNAL_CONFIDENCE),
     fresh candles only (no trades on holidays / stale data). No cap on the
-    number of trades; an account stops for the day after 3 losing trades.
+    number of trades and no daily loss stop: only the cool-down spaces them.
+  * Run 2 (from 21 Dec 2026, 11:30): fresh balances in virtual_*_v3. Run 1's
+    trades stay in virtual_*_v2 and are shown as history.
 """
 
 import datetime as dt
@@ -38,6 +45,8 @@ import logging
 import math
 import os
 import threading
+
+from sqlalchemy import text
 
 import config
 from config import IST, NIFTY_LOT_SIZE, MIN_SIGNAL_CONFIDENCE
@@ -55,12 +64,15 @@ RULES = {
     "atr_period": 14,
     "atr_minutes": 5,
     "sl_atr_mult": 1.5,
-    "sl_min_pts": 15.0,
-    "sl_max_pts": 80.0,
+    "sl_min_pts": 10.0,
+    "sl_max_pts": None,         # no cap — the ATR decides
+    "atr_skip_open_bar": True,
     "breakeven_at_r": 1.0,
     "trail_atr_mult": 1.5,
-    "max_losses_per_day": 3,
+    "max_losses_per_day": None, # no daily loss stop
     "min_confidence": MIN_SIGNAL_CONFIDENCE,
+    "reverse_min_confidence": 5,
+    "cooldown_min": 10,
     "entry_from": "09:30",
     "entry_until": "14:45",
     "square_off": "15:15",
@@ -173,9 +185,13 @@ def atr_points(candles, period=None, minutes=None):
         else:
             x = bars[b]
             x[1], x[2], x[3] = max(x[1], h), min(x[2], l), c
-    seq = [bars[k] for k in sorted(bars)]
-    if len(seq) > 3:
-        seq = seq[:-1]                      # drop the bar still forming
+    keys = sorted(bars)
+    if len(keys) > 3:
+        keys = keys[:-1]                    # drop the bar still forming
+    open_bucket = (9 * 3600 + 15 * 60) // (minutes * 60)
+    if RULES.get("atr_skip_open_bar") and len(keys) > 4 and keys[0] == open_bucket:
+        keys = keys[1:]                     # 9:15 bar carries the pre-open gap
+    seq = [bars[k] for k in keys]
     if len(seq) >= 3:
         trs, prev = [], None
         for o, h, l, c in seq:
@@ -214,7 +230,9 @@ def plan_trade(equity, direction, spot, atr, vix, now):
     expiry = next_expiry(now)
     t = _years_to(expiry, now)
     iv = float(vix) if vix and vix > 0 else RULES["default_iv"]
-    r_pts = min(max(RULES["sl_atr_mult"] * atr, RULES["sl_min_pts"]), RULES["sl_max_pts"])
+    r_pts = max(RULES["sl_atr_mult"] * atr, RULES["sl_min_pts"])
+    if RULES["sl_max_pts"]:
+        r_pts = min(r_pts, RULES["sl_max_pts"])
     stop = spot - r_pts if direction == "LONG" else spot + r_pts
     slip = RULES["slippage_pts"]
     premium = round(bs_price(spot, strike, t, iv, opt) + slip, 2)
@@ -278,9 +296,10 @@ def _close(acc, trade, spot, vix, now, reason):
         acc.peak_equity = acc.equity
     dd = (acc.peak_equity - acc.equity) / acc.peak_equity * 100 if acc.peak_equity else 0
     acc.max_drawdown_pct = round(max(acc.max_drawdown_pct or 0, dd), 2)
+    acc.last_exit = _utc(now)
     if pnl < 0 and _ist_day(trade.entry_ts) == acc.day:
         acc.day_losses = (acc.day_losses or 0) + 1
-        if acc.day_losses >= RULES["max_losses_per_day"]:
+        if RULES["max_losses_per_day"] and acc.day_losses >= RULES["max_losses_per_day"]:
             acc.day_stop = "losses"
 
 
@@ -290,6 +309,18 @@ def _fresh(last_candle_seconds, now):
         return False
     now_s = now.hour * 3600 + now.minute * 60 + now.second
     return now_s - 600 <= last_candle_seconds <= now_s + 120
+
+
+def _aware(ts):
+    if ts is None:
+        return None
+    return ts if ts.tzinfo else ts.replace(tzinfo=dt.timezone.utc)
+
+
+def _cooling(acc, now):
+    """True while the account is inside its cool-down after the last exit."""
+    last = _aware(acc.last_exit)
+    return bool(last and (now - last).total_seconds() < RULES["cooldown_min"] * 60)
 
 
 # ─── Called by the engine ───────────────────────────────────────────
@@ -319,10 +350,10 @@ def on_signal(db_session_factory, signal: dict, spot: float, candles=None, vix=N
                     continue
                 _roll_day(acc, now.date())
                 t = opens.get(acc.key)
-                if t and strong and t.direction != sig:
+                if t and strong and t.direction != sig and conf >= RULES["reverse_min_confidence"]:
                     _close(acc, t, spot, vix, now, "reverse")
                     t = None
-                if t is not None or not can_enter or acc.day_stop:
+                if t is not None or not can_enter or acc.day_stop or _cooling(acc, now):
                     continue
                 plan, why = plan_trade(acc.equity, sig, spot, atr, vix, now)
                 if plan is None:
@@ -399,6 +430,29 @@ def _fmt_ts(ts):
     return ts.astimezone(IST).strftime("%d %b %H:%M")
 
 
+def _previous_run(db):
+    """Run 1 (21 Dec 2026, until 11:30) kept as history in the v2 tables, read-only."""
+    try:
+        accs = {r[0]: (float(r[1]), float(r[2])) for r in db.execute(text(
+            "SELECT key, start_capital, equity FROM virtual_accounts_v2"))}
+        stats = {r[0]: (int(r[1]), int(r[2] or 0)) for r in db.execute(text(
+            "SELECT account_key, COUNT(*), SUM(CASE WHEN pnl_rs > 0 THEN 1 ELSE 0 END) "
+            "FROM virtual_trades_v2 WHERE status = 'CLOSED' GROUP BY account_key"))}
+    except Exception:
+        db.rollback()
+        return None
+    if not accs:
+        return None
+    out = []
+    for p in PROFILES:
+        if p["key"] in accs:
+            start, eq = accs[p["key"]]
+            n, w = stats.get(p["key"], (0, 0))
+            out.append({"key": p["key"], "stage": p["stage"], "start": start, "equity": round(eq, 2),
+                        "return_pct": round((eq - start) / start * 100, 2) if start else 0, "trades": n, "wins": w})
+    return {"label": {"hi": "पहला प्रयोग (21 दिसं, 11:30 तक)", "en": "Run 1 (21 Dec, until 11:30)"}, "accounts": out}
+
+
 def summary(db, spot: float = 0, vix=None, now=None):
     now = now or config.get_ist_now()
     ensure_accounts(db)
@@ -446,6 +500,8 @@ def summary(db, spot: float = 0, vix=None, now=None):
             "max_drawdown_pct": a.max_drawdown_pct or 0,
             "day_stop": stop, "day_stop_text": DAY_STOPS.get(stop) if stop else None,
             "note_text": NOTES.get(a.note) if a.note else None,
+            "cooldown_until": ((_aware(a.last_exit) + dt.timedelta(minutes=RULES["cooldown_min"])).astimezone(IST).strftime("%H:%M")
+                               if _cooling(a, now) else None),
             "next": est, "open": live,
         })
     recent = [{"key": t.account_key, "stage": PROFILE.get(t.account_key, {}).get("stage", t.account_key),
@@ -453,7 +509,8 @@ def summary(db, spot: float = 0, vix=None, now=None):
                "entry_premium": t.entry_premium, "exit_premium": t.exit_premium, "status": t.status,
                "pnl_rs": t.pnl_rs, "reason": REASONS.get(t.exit_reason) if t.exit_reason else None,
                "entry_time": _fmt_ts(t.entry_ts)} for t in trades[:12]]
-    return {"enabled": ENABLED, "model": "v2-options-atr", "rules": RULES, "lot_size": NIFTY_LOT_SIZE,
+    return {"enabled": ENABLED, "model": "v3-options-atr-cooldown", "run": 2, "previous_run": _previous_run(db),
+            "rules": RULES, "lot_size": NIFTY_LOT_SIZE,
             "market": {"spot": spot or None, "vix": vix, "atr": atr, "expiry": next_expiry(now).isoformat()},
             "accounts": out, "recent": recent, "disclaimer": DISCLAIMER,
             "as_of": now.isoformat(timespec="seconds")}
