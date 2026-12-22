@@ -127,21 +127,22 @@ PROFILES = [
 PROFILE = {p["key"]: p for p in PROFILES}
 
 MODEL = "v6-breakout60"
-# Every rule change, newest first — shown on the dashboard so the balances can be read honestly.
+# बदलाव की डायरी: every change, newest day first, dated by the day it was made. Shown on the dashboard.
+# Add to today's entry (or a new one on top) with every change; never delete old entries.
 CHANGES = [
-    {"date": "2026-12-23",
-     "hi": "नया संकेत: पहले घंटे (9:15–10:15) की रेंज टूटे और बड़ा रुझान भी उसी ओर हो, तभी दिन में एक सौदा · स्टॉप रोज़ की औसत चाल का चौथाई, 3:15 तक रखना · 709 दिन की परख में सबसे टिकाऊ, पर बढ़त छोटी और अभी पक्की नहीं · ऑप्शन के अनुमानित भाव अब असली बाज़ार के भाव के पास (पहले एक्सपायरी के दिन ऑप्शन आधे से भी सस्ता मान लिया जाता था) · हर सौदे की डायरी: क्यों लिया, क्यों बंद हुआ · बैलेंस और पुराने सौदे जैसे के तैसे, आगे जुड़ते रहेंगे",
-     "en": "New signal: one trade a day, only when the first hour's range (9:15–10:15) breaks in the direction of the daily trend · stop a quarter of the average daily range, held to 15:15 · the steadiest of all ideas over 709 days, but the edge is small and not proven · Estimated option prices now close to real market prices (on expiry day options used to be priced at less than half) · a journal for every trade: why it was taken, why it ended · balances and old trades untouched and carried on"},
-    {"date": "2026-12-22",
-     "hi": "गलतियाँ ठीक: ORB अब 9:15–9:30 की असली रेंज से (पहले सिर्फ़ 9:15 की एक कैंडल) · सुबह के ATR में 9:15 की उछाल वाली कैंडल नहीं · प्रवेश 9:45 से · "
-           "नए नियम (5 दिन की परख में पास): प्रवेश 5/6 पर · हर निकास के बाद 20 मिनट ठहराव · दिन के निचले/ऊँचे छोर से 0.5×ATR के भीतर पीछा नहीं "
-           "(परख: ₹10K −₹9,652 → −₹5,422, ₹4L −₹28,327 → −₹16,738 — घाटा घटा, ख़त्म नहीं)",
-     "en": "Fixes: ORB now from the real 9:15–9:30 range (was only the 9:15 candle) · early ATR leaves out the 9:15 jump candle · entries from 9:45 · "
-           "new rules (passed the 5-day replay): entry at 5/6 · 20-min cool-down after each exit · no chasing within 0.5×ATR of the day's low/high "
-           "(replay: ₹10K −₹9,652 → −₹5,422, ₹4L −₹28,327 → −₹16,738 — smaller loss, still a loss)"},
-    {"date": "2026-12-21",
-     "hi": "दूसरा प्रयोग (11:32 से): उल्टा संकेत 5/6 पर ही सौदा बंद, हर निकास के बाद 10 मिनट ठहराव, रोज़ की हानि-रोक नहीं",
-     "en": "Run 2 (from 11:32): an opposite signal closes only at 5/6, 10-min cool-down after each exit, no daily loss stop"},
+    {"date": "2026-12-22", "items": [
+        {"hi": "नया संकेत: पहले घंटे (9:15–10:15) की रेंज टूटे और बड़ा रुझान भी उसी ओर हो, तभी सौदा; दिन में ज़्यादा से ज़्यादा एक। 709 दिन की परख में सबसे टिकाऊ, पर अभी पक्का नहीं",
+         "en": "New signal: a trade only when the first hour's range (9:15–10:15) breaks in the direction of the daily trend, one a day at most. The steadiest over 709 days, but not proven"},
+        {"hi": "स्टॉप अब रोज़ की औसत चाल का चौथाई, ट्रेलिंग नहीं, 3:15 तक रखना", "en": "Stop is a quarter of the average daily range, no trailing, held to 15:15"},
+        {"hi": "ऑप्शन के अनुमानित भाव असली बाज़ार के पास लाए (एक्सपायरी के दिन पहले आधे से भी कम मानते थे)", "en": "Estimated option prices brought close to real ones (expiry-day options used to be priced at less than half)"},
+        {"hi": "NIFTY का पुराना (पिछले दिन का) भाव आने की गड़बड़ी ठीक; ओपन, हाई, लो और पिछला बंद भाव अब असली", "en": "Fixed the previous day's NIFTY price showing up; open, high, low and previous close are now the real ones"},
+        {"hi": "सौदों की डायरी शुरू: हर सौदा क्यों लिया, क्यों बंद हुआ", "en": "Trade journal started: why each trade was taken and why it ended"},
+        {"hi": "परख में फ़ेल, इसलिए चालू नहीं किए: सौदा रात भर रोकना, छोटे खाते के लिए सस्ता (OTM) ऑप्शन", "en": "Tested and rejected: holding trades overnight, a cheaper OTM option for small accounts"},
+        {"hi": "हर शुक्रवार करीब 2 साल के डेटा पर बेहतर संकेत की अपने-आप खोज", "en": "Automatic search for a better signal every Friday on about two years of data"}]},
+    {"date": "2026-12-21", "items": [
+        {"hi": "सुबह की रेंज (ORB) अब 9:15–9:30 की असली रेंज से; सुबह की उछाल वाली कैंडल स्टॉप के हिसाब से बाहर", "en": "Opening range now the real 9:15–9:30; the opening jump candle left out of the stop"},
+        {"hi": "प्रवेश 9:45 से और 5/6 जाँच पर; हर सौदे के बाद 20 मिनट ठहराव", "en": "Entries from 9:45 at 5/6 checks; 20-minute pause after each trade"},
+        {"hi": "11:30 पर आभासी खाते नए सिरे से शुरू (पहला प्रयोग इतिहास में सुरक्षित)", "en": "Virtual accounts restarted at 11:30 (the first run is kept as history)"}]},
 ]
 
 REASONS = {

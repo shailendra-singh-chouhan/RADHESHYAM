@@ -986,8 +986,17 @@ function renderVirtual() {
   if (!v) return;
   setText('vRules', v.enabled ? T.rules(v.rules) : T.off);
   setText('vMarket', v.market ? '📡 ' + T.market(v.market) + (v.market.status ? ' · 🎯 ' + (v.market.status[L] || v.market.status.en) : '') : '');
-  const ch = (v.changes || [])[0];
-  setText('vChanges', ch ? `📝 ${L === 'hi' ? 'नियम बदले' : 'Rules changed'} ${ch.date}: ${ch[L] || ch.en}` : '');
+  const log = document.getElementById('vChanges');
+  if (log) {
+    const opened = new Set([...log.querySelectorAll('details[open]')].map(x => x.dataset.k));
+    log.replaceChildren(_el('div', null, L === 'hi' ? '📝 बदलाव की डायरी (तारीख़ छूकर खोलें)' : '📝 Change diary (tap a date)'));
+    (v.changes || []).forEach(c => {
+      const d = _el('details'); d.dataset.k = c.date; d.open = opened.has(c.date);
+      d.append(_el('summary', null, `${c.date.split('-').reverse().join('-')} · ${c.items.length} ${L === 'hi' ? 'बदलाव' : 'changes'}`));
+      c.items.forEach(x => d.append(_el('div', null, '• ' + (x[L] || x.en))));
+      log.append(d);
+    });
+  }
   const list = document.getElementById('vList');
   if (list) {
     list.replaceChildren();
