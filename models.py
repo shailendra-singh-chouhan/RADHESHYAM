@@ -8,7 +8,7 @@ VirtualAccount / VirtualTrade : virtual-money paper accounts that follow the
 LabRun       : results of the replay lab (see replay.py)
 """
 
-from sqlalchemy import Column, Integer, Float, String, DateTime, Date, Text
+from sqlalchemy import Boolean, Column, Integer, Float, String, DateTime, Date, Text
 from sqlalchemy.sql import func
 from database import Base
 
@@ -104,6 +104,71 @@ class VirtualNote(Base):
     id = Column(Integer, primary_key=True, index=True)
     run = Column(Integer, nullable=False, index=True)       # 1 = virtual_trades_v2, 2 = virtual_trades_v3
     trade_id = Column(Integer, nullable=False, index=True)
+    payload = Column(Text, nullable=False)
+
+
+class IndicatorCheck(Base):
+    """One engine check: every indicator's vote, the situation, NIFTY 30 minutes later (scoreboard.py)."""
+    __tablename__ = "indicator_checks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    ts = Column(DateTime(timezone=True), nullable=False, index=True)
+    spot = Column(Float, nullable=False)
+    votes = Column(Text, nullable=False)            # {"ema": 1, "rsi": 0, ...}
+    situation = Column(Text, nullable=False)        # ["morning", "choppy", ...]
+    after30 = Column(Float, nullable=True)          # NIFTY points, 30 minutes later minus now
+    rebuilt = Column(Boolean, default=False)        # filled later from past candles
+
+
+class IndicatorAccount(Base):
+    """One virtual account per indicator, trading only that indicator."""
+    __tablename__ = "indicator_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    key = Column(String(20), nullable=False, unique=True)
+    start_capital = Column(Float, nullable=False)
+    equity = Column(Float, nullable=False)
+    last_vote = Column(Integer, default=0)
+
+
+class IndicatorTrade(Base):
+    __tablename__ = "indicator_trades"
+
+    id = Column(Integer, primary_key=True, index=True)
+    account_key = Column(String(20), nullable=False, index=True)
+    direction = Column(String(10), nullable=False)
+    opt_type = Column(String(2), nullable=False)
+    strike = Column(Integer, nullable=False)
+    expiry = Column(Date, nullable=False)
+    qty = Column(Integer, nullable=False)
+    iv = Column(Float, nullable=False)
+    risk_pts = Column(Float, nullable=False)
+    entry_index = Column(Float, nullable=False)
+    entry_premium = Column(Float, nullable=False)
+    stop_index = Column(Float, nullable=False)
+    best_index = Column(Float, nullable=False)
+    entry_ts = Column(DateTime(timezone=True), nullable=False)
+    situation = Column(Text, nullable=True)
+    votes = Column(Text, nullable=True)
+    exit_index = Column(Float, nullable=True)
+    exit_premium = Column(Float, nullable=True)
+    exit_ts = Column(DateTime(timezone=True), nullable=True)
+    exit_reason = Column(String(20), nullable=True)
+    cause = Column(String(20), nullable=True)       # win / wrong / gave_back / decay
+    pnl_rs = Column(Float, nullable=True)
+    status = Column(String(10), default="OPEN", index=True)
+
+
+class Refill(Base):
+    """रिफिल रजिस्टर: money added to a virtual account, and what had failed before it."""
+    __tablename__ = "virtual_refills"
+
+    id = Column(Integer, primary_key=True, index=True)
+    kind = Column(String(10), nullable=False)       # plan (five accounts) or indicator
+    account_key = Column(String(20), nullable=False, index=True)
+    ts = Column(DateTime(timezone=True), nullable=False)
+    before = Column(Float, nullable=False)
+    amount = Column(Float, nullable=False)
     payload = Column(Text, nullable=False)
 
 

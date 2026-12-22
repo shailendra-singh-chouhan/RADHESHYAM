@@ -249,3 +249,18 @@ Limits: option prices are Black-Scholes estimates; one price path per minute sta
 The new rule lost less in every account and every timing, but it lost too, and without its best week it was not better, so the formal verdict is "not passed". It is live for the virtual accounts because the previous rules did worse, not because it is proven. One lot is too big for the ₹10K and ₹25K accounts: the largest fall seen for one lot is more than either holds. The daily replay lab now compares the live rule with the previous ones (`virtual.OLD_RULES`).
 
 **From 22 Dec 2026, evening:** the lab no longer replays the previous rules (`replay.ALT = None`); our own live record is only two days (21–22 Dec, 9 decisions), too short to compare anything. The daily lab shows the live rule alone, and `research.py` runs by itself every Friday after 16:03 to look for a better signal. It only reports; nothing goes live by itself.
+
+## Indicators by situation, indicator accounts, refill register (22 Dec 2026, `scoreboard.py`)
+
+The owner's rule: do not count days; keep records of **which indicator was used, in which situation, and what happened**. Accounts may be refilled as often as needed, but every refill goes into the register with its reason.
+
+| Record | Table | What |
+| --- | --- | --- |
+| Checks | `indicator_checks` | Every 3 minutes: each of 7 indicators' own direction, the situation tags, NIFTY 30 minutes later. The past month was filled once from 1-minute candles (`rebuilt`). Checks overlap, so the counts look larger than the independent evidence is |
+| Indicator accounts | `indicator_accounts`, `indicator_trades` | One ₹25,000 virtual account per indicator; only that indicator's fresh signals, 1 ATM lot, stop a quarter of the average daily range. Exit when it flips, at the stop, or 15:15 |
+| Cause of each loss | `cause` | wrong direction / profit given back / time and costs |
+| Refill register | `virtual_refills` | When an account cannot pay for one lot: amount, balance before, trades since the last refill, main cause, worst situation. Also used by the five plan accounts; refills are never counted as profit |
+
+`GET /api/indicators`; 🧭 card on the dashboard. The marks: ✅ 7 or more points in the indicator's direction after 30 minutes (roughly what an ATM option trade needs to pay its costs), ⚠️ 0–7, ❌ against it, … fewer than 100 records.
+
+Changes are written by date in `virtual.CHANGES` (📝 change diary on the dashboard); old entries are never deleted.

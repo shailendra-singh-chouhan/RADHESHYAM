@@ -18,6 +18,7 @@ import config
 import breakout
 import brief
 import replay
+import scoreboard
 import virtual
 from config import SYMBOLS, AUTO_TRADE_ENABLED
 
@@ -424,7 +425,11 @@ def compute_real_signal(candles, spot, orb=_LIVE_ORB, publish=True, side=None):
               "rsi": round(rsi, 1), "macd": round(macd_line, 2), "macd_signal": round(signal_line, 2),
               "supertrend": round(st_val, 2), "orb_high": orb_hi, "orb_low": orb_lo,
               "day_high": round(max(highs), 2), "day_low": round(min(lows), 2)}
-    return {"signal": sig, "confidence": conf, "checklist": checklist, "note": note, "values": values,
+    pick = lambda up, down: 1 if up else -1 if down else 0        # each indicator's own direction (scoreboard.py)
+    votes = {"orb": pick(orb_breakout, orb_breakdown), "vwap": pick(above_vwap, below_vwap), "ema": pick(ema_bullish, ema_bearish),
+             "rsi": pick(rsi_not_overbought, rsi_not_oversold), "macd": pick(macd_bullish, macd_bearish),
+             "supertrend": pick(supertrend_buy, supertrend_sell)}
+    return {"signal": sig, "confidence": conf, "checklist": checklist, "note": note, "values": values, "votes": votes,
             "data_source": shared_state.get("data_source", "UNKNOWN"),
             "data_age_seconds": 0}
 
@@ -466,6 +471,7 @@ def price_poller():
             # (only on a fresh, dated price — never on an old or a previous day's one)
             if price_usable(nifty_ts):
                 virtual.on_price(_db_factory, shared_state["spot"], vix=shared_state.get("vix"))
+                scoreboard.on_price(_db_factory, shared_state["spot"], shared_state.get("vix"))
 
         except Exception as e:
             logger.error(f"Price poller error: {e}")
@@ -513,6 +519,7 @@ def indicator_poller(db_session_factory=None):
                 shared_state["trade_signal"] = trade_signal
                 virtual.set_status(trade_signal["status"], round(breakout.STOP_ADR * ctx["adr"], 2) if ctx else None)
                 virtual.on_signal(db_session_factory, trade_signal, spot, candles, vix=shared_state.get("vix"))
+                scoreboard.on_check(db_session_factory, signal, trade_signal, spot, candles, ctx, shared_state.get("vix"))
 
                 if AUTO_TRADE_ENABLED and db_session_factory:
                     db = db_session_factory()

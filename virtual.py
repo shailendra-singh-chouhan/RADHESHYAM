@@ -59,7 +59,7 @@ from sqlalchemy import text
 import config
 from config import IST, NIFTY_LOT_SIZE
 import journal
-from models import VirtualAccount, VirtualNote, VirtualTrade
+from models import Refill, VirtualAccount, VirtualNote, VirtualTrade
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +138,8 @@ CHANGES = [
         {"hi": "NIFTY का पुराना (पिछले दिन का) भाव आने की गड़बड़ी ठीक; ओपन, हाई, लो और पिछला बंद भाव अब असली", "en": "Fixed the previous day's NIFTY price showing up; open, high, low and previous close are now the real ones"},
         {"hi": "सौदों की डायरी शुरू: हर सौदा क्यों लिया, क्यों बंद हुआ", "en": "Trade journal started: why each trade was taken and why it ended"},
         {"hi": "परख में फ़ेल, इसलिए चालू नहीं किए: सौदा रात भर रोकना, छोटे खाते के लिए सस्ता (OTM) ऑप्शन", "en": "Tested and rejected: holding trades overnight, a cheaper OTM option for small accounts"},
+        {"hi": "हर इंडिकेटर का अलग आभासी खाता (₹25,000), हर परिस्थिति में उसका रिकॉर्ड, और रिफिल रजिस्टर: पैसा कब डाला और क्या फ़ेल हुआ था",
+         "en": "A separate virtual account (₹25,000) for every indicator, its record in every situation, and a refill register: when money was added and what had failed"},
         {"hi": "हर शुक्रवार करीब 2 साल के डेटा पर बेहतर संकेत की अपने-आप खोज", "en": "Automatic search for a better signal every Friday on about two years of data"}]},
     {"date": "2026-12-21", "items": [
         {"hi": "सुबह की रेंज (ORB) अब 9:15–9:30 की असली रेंज से; सुबह की उछाल वाली कैंडल स्टॉप के हिसाब से बाहर", "en": "Opening range now the real 9:15–9:30; the opening jump candle left out of the stop"},
@@ -327,6 +329,12 @@ def plan_trade(equity, direction, spot, atr, vix, now, R=None, stop_pts=None):
             "risk_pct": round(risk_rs / equity * 100, 2) if equity else None}, None
 
 
+def _atm_cost(direction, spot, vix, now, R):
+    """Cash one ATM lot needs."""
+    p = bs_price(spot, int(round(spot / 50) * 50), _years_to(next_expiry(now, R), now), vix, "CE" if direction == "LONG" else "PE", R)
+    return (p + R["slippage_pts"]) * NIFTY_LOT_SIZE * (1 + R["charges_pct"] / 100) + R["cash_buffer_rs"]
+
+
 def premium_now(trade, spot, vix, now, R=None):
     t = _years_to(trade.expiry, now)
     iv = float(vix) if vix and vix > 0 else trade.iv
@@ -482,6 +490,11 @@ def on_signal(db_session_factory, signal: dict, spot: float, candles=None, vix=N
                 if t is not None or not can_enter or acc.day_stop or _cooling(acc, now, R):
                     continue
                 plan, why = plan_trade(acc.equity, sig, spot, atr, vix, now, R, signal.get("stop_pts"))
+                if plan is None and why == "cash" and not replay:
+                    # refill, and write in the register what had failed
+                    import scoreboard
+                    scoreboard.refill_plan_account(db, acc, _atm_cost(sig, spot, vix, now, R), now)
+                    plan, why = plan_trade(acc.equity, sig, spot, atr, vix, now, R, signal.get("stop_pts"))
                 if plan is None:
                     acc.note = why
                     continue
@@ -592,6 +605,11 @@ def summary(db, spot: float = 0, vix=None, now=None):
     accs = {a.key: a for a in db.query(VirtualAccount).all()}
     trades = db.query(VirtualTrade).order_by(VirtualTrade.id.desc()).all()
     atr = _last.get("atr")
+    refilled = {}
+    for r in db.query(Refill).filter(Refill.kind == "plan").all():
+        x = refilled.setdefault(r.account_key, [0, 0.0])
+        x[0] += 1
+        x[1] += r.amount
     out = []
     for p in PROFILES:
         a = accs.get(p["key"])
@@ -622,7 +640,8 @@ def summary(db, spot: float = 0, vix=None, now=None):
         out.append({
             "key": p["key"], "stage": p["stage"], "plan": p["plan"], "not_simulated": p["not_simulated"],
             "start": p["start"], "target": p["target"], "equity": round(a.equity, 2),
-            "return_pct": round((a.equity - p["start"]) / p["start"] * 100, 2),
+            "refills": refilled.get(p["key"], [0, 0])[0], "refilled_rs": round(refilled.get(p["key"], [0, 0])[1], 2),
+            "return_pct": round((a.equity - refilled.get(p["key"], [0, 0])[1] - p["start"]) / p["start"] * 100, 2),   # refills are not profit
             "progress_pct": round(max(0.0, min(100.0, (a.equity - p["start"]) / span * 100)), 1) if span else 0,
             "trades": len(closed), "wins": wins,
             "win_rate": round(wins / len(closed) * 100, 1) if closed else None,

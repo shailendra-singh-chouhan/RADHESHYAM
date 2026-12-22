@@ -14,6 +14,7 @@ import trading
 import brief
 import journal
 import replay
+import scoreboard
 import virtual
 from database import SessionLocal
 from datetime import date
@@ -255,3 +256,9 @@ def lab_research_run():
 def virtual_journal(limit: int = 60, db: Session = Depends(get_db)):
     """Every virtual decision: why it was taken, why it ended, the result in each account."""
     return journal.read(db, max(1, min(limit, 500)))
+
+
+@router.get("/api/indicators")
+def indicator_scoreboard(db: Session = Depends(get_db)):
+    """Which indicator works in which situation, the indicator accounts and the refill register."""
+    return scoreboard.read(db)

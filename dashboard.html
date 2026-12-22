@@ -289,6 +289,16 @@
   <div class="card-sub brief-disc" id="briefDisclaimer">--</div>
 </div>
 
+<div class="card" id="iCard" style="margin-bottom:1rem;">
+  <div class="card-title" style="margin-bottom:0.2rem;">🧭 <span id="iTitle">Indicators by situation</span></div>
+  <div class="card-sub" id="iAbout">Loading…</div>
+  <div id="iList" style="margin-top:0.5rem;"></div>
+  <div class="card-sub" id="iRegTitle" style="font-weight:700;color:var(--text);margin-top:0.7rem;">💸</div>
+  <div id="iReg"></div>
+  <div class="card-sub" id="iTrTitle" style="font-weight:700;color:var(--text);margin-top:0.7rem;">📒</div>
+  <ul class="brief-obs" id="iTrades"></ul>
+</div>
+
 <div class="card" id="vCard" style="margin-bottom:1rem;">
   <div class="card-title" style="margin-bottom:0.2rem;">🧪 <span id="vTitle">Virtual Accounts · 1000% Plan</span> <span class="tag tag-y" id="vTag">VIRTUAL ₹</span></div>
   <div class="card-sub" id="vRules">Loading…</div>
@@ -941,6 +951,7 @@ async function fetchBrief() {
     renderBrief();
     if (typeof renderVirtual === 'function') renderVirtual();
     if (typeof renderJournal === 'function') renderJournal();
+    if (typeof renderInd === 'function') renderInd();
     if (typeof renderLab === 'function') renderLab();
   });
 })();
@@ -1012,7 +1023,7 @@ function renderVirtual() {
       const bar = _el('div', 'v-bar'); const fill = _el('div'); fill.style.width = a.progress_pct + '%'; bar.append(fill);
       box.append(bar);
       box.append(_el('div', 'v-meta',
-        `${T.trades} ${a.trades} · ${T.win} ${a.win_rate != null ? Math.round(a.win_rate) + '%' : '—'} · ${T.today} ${sgn(a.today_pnl_rs)}${rs(a.today_pnl_rs, 0)} (${a.today_trades}, ${a.today_losses} ${T.losses}) · ${T.dd} ${a.max_drawdown_pct.toFixed(1)}%`));
+        `${T.trades} ${a.trades} · ${T.win} ${a.win_rate != null ? Math.round(a.win_rate) + '%' : '—'} · ${T.today} ${sgn(a.today_pnl_rs)}${rs(a.today_pnl_rs, 0)} (${a.today_trades}, ${a.today_losses} ${T.losses}) ·${a.refills ? ` 💸 ${L === 'hi' ? 'रिफिल' : 'refills'} ${a.refills} (${rs(a.refilled_rs, 0)}) ·` : ''} ${T.dd} ${a.max_drawdown_pct.toFixed(1)}%`));
       const n = a.next;
       if (n && n.lots > 0) {
         box.append(_el('div', 'v-meta', `${T.next}: ~${n.lots} ${T.lot} · ${T.prem} ₹${fmt.n(n.premium, 1)} · ${T.risk} ${rs(n.risk_rs, 0)} (${n.risk_pct}%)`));
@@ -1051,6 +1062,52 @@ function renderVirtual() {
   }
   setText('vDisclaimer', (v.disclaimer && v.disclaimer[L]) || '');
 }
+
+// Indicators by situation, indicator accounts, refill register (from /api/indicators)
+let _ind = null;
+function renderInd() {
+  const hi = _briefLang === 'hi', x = _ind, t = o => o ? (hi ? o.hi : o.en) : '';
+  setText('iTitle', hi ? 'कौन-सा इंडिकेटर किस परिस्थिति में चलता है' : 'Which indicator works in which situation');
+  if (!x) return;
+  setText('iAbout', hi
+    ? `${fmt.n(x.checks, 0)} जाँचों का रिकॉर्ड (${fmt.n(x.live_checks, 0)} लाइव)। इंडिकेटर के बोलने के ${x.ahead_min} मिनट बाद NIFTY उसकी दिशा में औसतन कितने अंक गया। ✅ ${x.need_pts}+ अंक (खर्च निकलता है) · ⚠️ 0–${x.need_pts} (खर्च नहीं निकलता) · ❌ उल्टा गया · … रिकॉर्ड कम। छूकर परिस्थितियाँ देखें।`
+    : `${fmt.n(x.checks, 0)} checks on record (${fmt.n(x.live_checks, 0)} live). How far NIFTY went the indicator's way in ${x.ahead_min} minutes. ✅ ${x.need_pts}+ points (pays the costs) · ⚠️ 0–${x.need_pts} (does not) · ❌ went against · … too few. Tap for situations.`);
+  const mk = { good: '✅', weak: '⚠️', bad: '❌', few: '…' };
+  const line = c => c.n ? `${mk[c.mark]} ${c.pts > 0 ? '+' : ''}${c.pts} ${hi ? 'अंक' : 'pts'} · ${c.right}% ${hi ? 'सही' : 'right'} (${c.n})` : '…';
+  const box = document.getElementById('iList'), opened = new Set([...box.querySelectorAll('details[open]')].map(e => e.dataset.k));
+  box.replaceChildren();
+  x.indicators.forEach(i => {
+    const d = _el('details', 'v-acc'); d.dataset.k = i.key; d.open = opened.has(i.key);
+    d.append(_el('summary', null, `${t(i.name)} · ${line(i.all)}`));
+    i.situations.forEach(s => d.append(_el('div', 'v-meta', `${t(s.name)}: ${line(s)}`)));
+    const a = i.account;
+    d.append(_el('div', 'v-meta', `💼 ${hi ? 'इसका खाता' : 'Its account'}: ${rs(a.equity, 0)} · ${hi ? 'सौदे' : 'trades'} ${a.trades} · ${hi ? 'जीत' : 'won'} ${a.wins} · ${sgn(a.pnl)}${rs(a.pnl, 0)} · ${hi ? 'रिफिल' : 'refills'} ${a.refills}${a.refills ? ' (' + rs(a.refilled_rs, 0) + ')' : ''}`));
+    if (a.causes.length) d.append(_el('div', 'v-meta', a.causes.map(c => `${t(c.name)}: ${c.n}`).join(' · ')));
+    box.append(d);
+  });
+  setText('iRegTitle', hi ? '💸 रिफिल रजिस्टर — पैसा कब डाला, क्या फ़ेल हुआ था' : '💸 Refill register — when money was added and what had failed');
+  const reg = document.getElementById('iReg'); reg.replaceChildren();
+  if (!x.refills.length) reg.append(_el('div', 'v-meta', hi ? 'अभी कोई रिफिल नहीं हुआ।' : 'No refill yet.'));
+  x.refills.forEach(r => {
+    const e = _el('div', 'v-acc');
+    e.append(_el('div', null, `${r.time} · ${t(r.account)} · +${rs(r.amount, 0)} (${hi ? 'बचा था' : 'left'} ${rs(r.before, 0)})`));
+    e.append(_el('div', 'v-meta', `${hi ? 'मुख्य कारण' : 'Main cause'}: ${t(r.main)}${r.bad_situation ? ' · ' + (hi ? 'सबसे ज़्यादा घाटा' : 'worst in') + ': ' + t(r.bad_situation) : ''}`));
+    e.append(_el('div', 'v-meta', `${hi ? 'सौदे' : 'trades'} ${r.trades} · ${hi ? 'जीत' : 'won'} ${r.wins} · ${sgn(r.net)}${rs(r.net, 0)}${r.causes.length ? ' · ' + r.causes.map(c => `${t(c.name)}: ${c.n} (${rs(c.rs, 0)})`).join(' · ') : ''}`));
+    reg.append(e);
+  });
+  setText('iTrTitle', hi ? '📒 इंडिकेटर खातों के हाल के सौदे' : '📒 Recent trades of the indicator accounts');
+  const ul = document.getElementById('iTrades'); ul.replaceChildren();
+  if (!x.recent.length) ul.append(_el('li', null, hi ? 'अगले बाज़ार-समय में शुरू होंगे।' : 'They start in the next market session.'));
+  x.recent.forEach(r => ul.append(_el('li', null, `${r.time} · ${t(r.indicator)} · ${r.name} · ${r.status === 'OPEN' ? (hi ? 'खुला' : 'OPEN') : sgn(r.pnl_rs) + rs(r.pnl_rs, 0) + ' · ' + t(r.cause) + ' · ' + t(r.exit)} · ${r.situation.map(t).join(', ')}`)));
+}
+async function fetchInd() {
+  try {
+    const res = await fetch('/api/indicators', { cache: 'no-store' });
+    if (res.ok) { _ind = await res.json(); renderInd(); }
+  } catch (e) { console.error('fetchInd error:', e); }
+}
+fetchInd();
+setInterval(fetchInd, 120000);
 
 // Trade journal: why each trade was taken and why it ended (from /api/virtual/journal)
 let _journal = null;
