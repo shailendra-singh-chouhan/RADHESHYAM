@@ -369,11 +369,11 @@ def read(db):
     checks = db.query(IndicatorCheck.votes, IndicatorCheck.situation, IndicatorCheck.after30, IndicatorCheck.rebuilt, IndicatorCheck.ts).all()
     for vs, ss, a, rebuilt, ts in checks:
         live += not rebuilt
-        if a is None:
-            continue
         tags = json.loads(ss)
         sym = next((s for s in tags if s.startswith("sym_")), None)
         others += bool(sym)
+        if a is None:
+            continue
         for k, x in json.loads(vs).items():
             if x:
                 for s in [sym] if sym else ["all"] + tags:      # the main figures are NIFTY only
