@@ -1040,7 +1040,7 @@ function renderInd() {
       fl.append(mp);
     }
     const lg = _el('details', 'v-acc');
-    lg.append(_el('summary', null, `📒 ${hi ? 'फ़िल्टर रजिस्टर' : 'Filter register'} (${F.log.length})`));
+    lg.append(_el('summary', null, `📒 ${hi ? 'फ़िल्टर रजिस्टर' : 'Filter register'} (${F.log.length})${F.active ? '' : hi ? ' · अभी केवल पहचान, रोक लागू नहीं' : ' · marked only, not enforced'}`));
     F.log.forEach(c => lg.append(_el('div', 'v-meta', `${c.time} · ${c.action === 'pause' ? '⏸️' : '▶️'} ${t(c.indicator)} · ${t(c.situation)}${c.why.pts != null ? ` · ${c.why.pts} ${hi ? 'अंक' : 'pts'} (${c.why.n})` : ''}`)));
     fl.append(lg);
   }
