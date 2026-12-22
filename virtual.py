@@ -121,6 +121,10 @@ FREEZE = {"since": "2026-12-23", "decisions": 40}
 # बदलाव की डायरी: every change, newest day first, dated by the day it was made. Shown on the dashboard.
 # Add to today's entry (or a new one on top) with every change; never delete old entries.
 CHANGES = [
+    {"date": "2026-12-23", "items": [
+        {"hi": "मुख्य पैमाना बदला: पैसे का % नहीं, बल्कि बाज़ार की कितनी चालों के साथ हर इंडिकेटर और नियम चला (साथ, उल्टा, छूटी, और साथ %)", "en": "New main yardstick: not the percentage of money but how many of the market's moves each indicator and rule went along with (with, against, missed, ride %)"},
+        {"hi": "पहली स्क्रीन पर अब चालें सबसे ऊपर; पैसा और नियम का सबूत विस्तार में", "en": "Moves come first on the first screen; money and proof are under Details"},
+    ]},
     {"date": "2026-12-22", "items": [
         {"hi": "नई सरल पहली स्क्रीन: नियम अभी क्या कर रहा है, मेरा पैसा, नियम कितना सही; बाक़ी सब विस्तार में", "en": "New simple first screen: what the rule is doing, my money, how right the rule was; the rest under Details"},
         {"hi": "एक ही संकेत: पुराना बड़ा LONG/SHORT हटाया, क्योंकि खाते उस पर नहीं चलते", "en": "One signal only: the old big LONG/SHORT is gone, the accounts do not trade it"},

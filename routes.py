@@ -13,6 +13,7 @@ import trading
 import brief
 import config
 import journal
+import moves
 import replay
 import auth
 import scoreboard
@@ -256,6 +257,12 @@ def indicator_scoreboard(db: Session = Depends(get_db)):
 def public_report(db: Session = Depends(get_db)):
     """Health of the experiment in numbers, without market prices (open, see auth.py)."""
     return simple.report(db)
+
+
+@router.get("/api/moves")
+def market_moves(db: Session = Depends(get_db)):
+    """The main yardstick: how many of the market's moves each indicator and rule went along with."""
+    return moves.read(db)
 
 
 @router.get("/api/lock")

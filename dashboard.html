@@ -192,6 +192,10 @@
   .s-chips button[aria-pressed="true"] { background:var(--blue); border-color:var(--blue); color:#fff; }
   .s-bar { height:12px; background:var(--border); border-radius:6px; overflow:hidden; margin-top:0.8rem; }
   .s-bar > div { height:100%; background:var(--cyan); width:0; }
+  .m-row { border-top:1px solid var(--border); padding:0.6rem 0; }
+  .m-row summary { cursor:pointer; list-style:none; display:grid; gap:0.25rem; }
+  .m-bar { display:flex; height:10px; border-radius:5px; overflow:hidden; background:var(--border); }
+  .m-bar i { display:block; height:100%; }
   .s-more > summary { cursor:pointer; font-size:1.1rem; font-weight:800; padding:1rem; background:var(--card); border:1px solid var(--border); border-radius:14px; margin-bottom:1rem; }
 </style>
 </head>
@@ -209,12 +213,16 @@
 
 <main class="s-wrap">
   <section class="s-card" id="sNow"><h2 id="sNowT"></h2><div class="s-big" id="sNowBig">…</div><p id="sNowWhy"></p><div class="s-lines" id="sNowLines"></div></section>
-  <section class="s-card"><h2 id="sMoneyT"></h2><div class="s-chips" id="sChips" role="group"></div><div class="s-big" id="sEq">…</div><p id="sEqSub"></p><div class="s-lines" id="sMoneyLines"></div></section>
-  <section class="s-card"><h2 id="sProofT"></h2><div class="s-big" id="sProofBig">…</div><p id="sProofWhy"></p><div class="s-bar"><div id="sProofBar"></div></div><div class="s-lines" id="sProofLines"></div></section>
+  <section class="s-card"><h2 id="mDayT"></h2><div class="s-big" id="mDayBig">…</div><p id="mDayWhy"></p><div class="s-lines" id="mDayLines"></div></section>
+  <section class="s-card"><h2 id="mAllT"></h2><div class="s-big" id="mAllBig">…</div><p id="mAllWhy"></p><div id="mList"></div></section>
 </main>
 
 <details class="s-more" id="more"><summary id="moreT">🔎 विस्तार</summary>
 
+<div class="s-wrap">
+  <section class="s-card"><h2 id="sMoneyT"></h2><div class="s-chips" id="sChips" role="group"></div><div class="s-big" id="sEq">…</div><p id="sEqSub"></p><div class="s-lines" id="sMoneyLines"></div></section>
+  <section class="s-card"><h2 id="sProofT"></h2><div class="s-big" id="sProofBig">…</div><p id="sProofWhy"></p><div class="s-bar"><div id="sProofBar"></div></div><div class="s-lines" id="sProofLines"></div></section>
+</div>
 <div class="ticker-bar">
   <div class="ticker-item"><div class="ticker-name">🔵 NIFTY</div><div class="ticker-price" id="tickerNifty">--</div><div class="ticker-change" id="tickerNiftyCh">--</div></div>
   <div class="ticker-item"><div class="ticker-name">🏦 BANKNIFTY</div><div class="ticker-price" id="tickerBnf">--</div><div class="ticker-change" id="tickerBnfCh">--</div></div>
@@ -799,7 +807,7 @@ async function fetchBrief() {
   if (btn) btn.addEventListener('click', () => {
     _briefLang = _briefLang === 'hi' ? 'en' : 'hi';
     try { localStorage.setItem('goatLang', _briefLang); } catch (e) {}
-    renderBrief(); renderSimple(); showLock(); if (_lastData) populateAll(_lastData);
+    renderBrief(); renderSimple(); renderMoves(); showLock(); if (_lastData) populateAll(_lastData);
     if (typeof renderVirtual === 'function') renderVirtual();
     if (typeof renderJournal === 'function') renderJournal();
     if (typeof renderInd === 'function') renderInd();
@@ -855,10 +863,10 @@ function renderSimple() {
   const L = _briefLang, hi = L === 'hi', v = _virtual, w = (a, b) => hi ? a : b;
   setText('brandSub', w('अभ्यास खाता · असली पैसा नहीं', 'Practice accounts · not real money'));
   setText('logoutLink', w('लॉग आउट', 'Log out'));
-  setText('sNowT', w('1. नियम अभी क्या कर रहा है?', '1. What is the rule doing now?'));
-  setText('sMoneyT', w('2. मेरा पैसा', '2. My money'));
-  setText('sProofT', w('3. यह नियम कितना सही रहा?', '3. How right has the rule been?'));
-  setText('moreT', w('🔎 विस्तार: चार्ट, इंडिकेटर, डायरी, बाज़ार', '🔎 Details: chart, indicators, diary, markets'));
+  setText('sNowT', w('1. अभी क्या हो रहा है?', '1. What is happening now?'));
+  setText('sMoneyT', w('💼 पैसा', '💼 Money'));
+  setText('sProofT', w('📊 पाँचों खातों का नियम', '📊 Rule of the five accounts'));
+  setText('moreT', w('🔎 विस्तार: पैसा, चार्ट, इंडिकेटर, डायरी', '🔎 Details: money, chart, indicators, diary'));
   if (!v) return;
   const a = v.accounts.find(x => x.key === _acc) || v.accounts[0], m = v.market, ph = m.phase.key, o = a.open, pct = x => (x > 0 ? '+' : '') + x.toFixed(1) + '%';
   const upDown = d => d === 'LONG' ? w('ऊपर', 'up') : w('नीचे', 'down');
@@ -906,6 +914,44 @@ function renderSimple() {
     t && [w('सबसे बड़ी गिरावट, 1 लॉट', 'Largest fall, 1 lot'), rs(-t.max_dd), 'down'],
     t && t.t < p.need_t && w('यह औसत संयोग भी हो सकता है: भाव अनुमानित हैं और सबूत अभी कमज़ोर है।', 'This average could still be luck: prices are estimates and the evidence is weak.')]);
 }
+// === THE MARKET'S MOVES (from /api/moves): who went along ===
+let _moves = null;
+function renderMoves() {
+  const L = _briefLang, hi = L === 'hi', w = (a, b) => hi ? a : b, x = _moves, nm = c => c.name[L];
+  setText('mDayT', w('2. इस दिन की चालें', '2. The moves of the day'));
+  setText('mAllT', w('3. कौन बाज़ार के साथ चलता है?', '3. Who goes along with the market?'));
+  if (!x) return;
+  const tally = c => w(`साथ ${c.with} · उल्टा ${c.against} · छूटी ${c.missed}`, `with ${c.with} · against ${c.against} · missed ${c.missed}`);
+  const pc = v => v == null ? '--' : (v > 0 ? '+' : '') + v + '%', col = v => v >= 10 ? 'up' : v > -10 ? 'neutral' : 'down';
+  const d = x.day;
+  if (d) {
+    setText('mDayT', d.today ? w('2. आज की चालें', '2. Today\'s moves') : '2. ' + _hdate(d.date, L) + w(' की चालें', ': the moves'));
+    setText('mDayBig', d.moves.length ? w(`${d.moves.length} चालें`, `${d.moves.length} moves`) : w('अभी कोई बड़ी चाल नहीं', 'No big move yet'));
+    setText('mDayWhy', d.moves.map(m => `${m.dir > 0 ? '🟢↑' : '🔴↓'} ${m.pts}`).join('  ') + (d.moves.length ? w(' अंक', ' points') : ''));
+    _lines('mDayLines', d.moves.length ? d.list.map(c => [nm(c), `${c.with}/${d.moves.length} · ${pc(c.ride)}`, col(c.ride)]).slice(0, 5) : []);
+  }
+  const best = x.list[0];
+  setText('mAllBig', best && best.ride > 0 ? `🥇 ${nm(best)}: ${pc(best.ride)}` : w('अभी कोई साथ नहीं', 'None yet'));
+  setText('mAllWhy', w(`${x.sessions} दिनों की ${x.moves} चालें। 0% = सिक्का उछालना, 100% = हर चाल में पूरा साथ।${best && best.t < 2 ? ' अभी सबसे ऊपर वाला भी संयोग हो सकता है।' : ''}`, `${x.moves} moves in ${x.sessions} sessions. 0% = a coin toss, 100% = with every move all the way.${best && best.t < 2 ? ' Even the best could still be luck.' : ''}`));
+  const box = document.getElementById('mList'), open = new Set([...box.querySelectorAll('details[open]')].map(e => e.dataset.k));
+  box.replaceChildren();
+  x.list.forEach(c => {
+    const e = _el('details', 'm-row'); e.dataset.k = c.key; e.open = open.has(c.key);
+    const s = _el('summary'), t = _el('div', 's-line'); t.style.border = 0; t.append(_el('span', null, nm(c)), _el('b', col(c.ride), pc(c.ride)));
+    const n = c.with + c.against + c.missed || 1, bar = _el('div', 'm-bar');
+    [['with', 'var(--green)'], ['missed', 'var(--border-light)'], ['against', 'var(--red)']].forEach(([k, bg]) => { const p = _el('i'); p.style.width = c[k] / n * 100 + '%'; p.style.background = bg; bar.append(p); });
+    s.append(t, bar, _el('div', 'v-meta', tally(c))); e.append(s);
+    e.append(_el('div', 'v-meta', w(`पहले आधे दिन ${pc(c.old)} · बाद के ${pc(c.new)} · ${c.days} में ${c.good_days} दिन साथ`, `first half ${pc(c.old)} · second half ${pc(c.new)} · with the market on ${c.good_days} of ${c.days} days`)));
+    e.append(_el('div', 'v-meta', Math.abs(c.t) >= 2 ? w('✅ संयोग होना मुश्किल', '✅ unlikely to be luck') : w('⏳ संयोग भी हो सकता है, और दिन चाहिए', '⏳ could be luck, more days needed')));
+    if (c.situations.length) e.append(_el('div', 'v-meta', c.situations.map(q => `${q.name[L]}: ${pc(q.ride)}`).join(' · ')));
+    const o = Object.entries(c.others || {}); if (o.length) e.append(_el('div', 'v-meta', o.map(([k, v]) => `${k === 'sensex' ? 'Sensex' : 'BankNifty'}: ${pc(v)}`).join(' · ')));
+    box.append(e);
+  });
+}
+async function fetchMoves() {
+  try { const res = await fetch('/api/moves', { cache: 'no-store' }); if (res.ok) { _moves = await res.json(); renderMoves(); } } catch (e) { console.error('fetchMoves error:', e); }
+}
+
 async function showLock() {
   try {
     const s = await (await fetch('/api/lock', { cache: 'no-store' })).json();
@@ -1206,7 +1252,8 @@ async function fetchLab() {
 const _fetch = window.fetch.bind(window);
 window.fetch = async (...a) => { const r = await _fetch(...a); if (r.status === 401) location.href = '/login'; return r; };
 document.getElementById('more').addEventListener('toggle', drawCandles);
-renderSimple(); showLock();
+renderSimple(); renderMoves(); showLock(); fetchMoves();
+setInterval(fetchMoves, 120000);
 fetchLab();
 fetchVirtual();
 setInterval(fetchVirtual, VIRTUAL_POLL_MS);

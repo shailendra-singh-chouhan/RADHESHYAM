@@ -302,3 +302,7 @@ The owner's rule: a losing indicator is not replaced. It is checked in every sit
 **Not for other people yet.** SEBI and NSE restrict the use of market prices in education and virtual-trading platforms; legal advice comes before any second user. Option prices are model estimates until a broker's data feed is connected.
 
 **Lock is optional (owner's decision, 22 Dec 2026):** he is the only user, so `APP_PASSWORD` is not set for now. The page can then be read by anyone with the link, but nothing can be started or changed.
+
+## The yardstick: riding the market's moves (23 Dec 2026, `moves.py`)
+
+The owner's target is not the percentage of money but how many of the market's moves the indicators and rules go along with. A move is a leg of at least 0.25% before the price turns back by as much. For each leg an indicator is **with** (rode half or more), **against**, or **missed** it. **Ride %** is points ridden less points against, out of all points of all legs: a coin toss gives 0, always right gives 100. Legs are found afterwards: a report card, never a signal. `GET /api/moves`; short form in `/api/report`. Also scored: all indicators together (lead of 3 or 5 votes) and the accounts' rule without its stop.

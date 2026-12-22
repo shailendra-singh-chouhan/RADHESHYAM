@@ -53,6 +53,7 @@ def proof(db):
 def report(db):
     """Open to all (auth.OPEN): is the server working, what did the virtual accounts do today. No market prices."""
     import filters
+    import moves
     import scoreboard
     from strategy import shared_state
     now = config.get_ist_now()
@@ -62,6 +63,7 @@ def report(db):
     start = virtual._utc(virtual.IST.localize(virtual.dt.datetime.combine(today, virtual.dt.time(0))))
     checks = db.query(IndicatorCheck).filter(IndicatorCheck.rebuilt.is_(False), IndicatorCheck.ts >= start).count()
     flt = filters.current(db, now)
+    mv = moves.read(db)
     per = {}
     for t in ind:
         if virtual._ist_day(t.entry_ts) == today:
@@ -85,5 +87,8 @@ def report(db):
                          "bad_situation": json.loads(r.payload).get("bad_situation")} for r in db.query(Refill).order_by(Refill.id.desc()).limit(20).all()],
         "filter": {"day": flt["day"].isoformat(), "active": flt["active"], "test": flt["test"],
                    "weak": {k: [s for s, v in t.items() if v["state"] == "paused"] for k, t in flt["table"].items()}},
+        "moves": {"sessions": mv["sessions"], "count": mv["moves"], "last_day": mv["day"] and {"date": mv["day"]["date"], "count": len(mv["day"]["moves"]),
+                  "list": {c["key"]: [c["with"], c["against"], c["missed"], c["ride"]] for c in mv["day"]["list"]}},
+                  "all": {c["key"]: {x: c[x] for x in ("with", "against", "missed", "ride", "old", "new", "good_days", "t")} for c in mv["list"]}},
         "indicators_known": list(scoreboard.INDICATORS),
     }
