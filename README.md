@@ -300,3 +300,5 @@ The owner's rule: a losing indicator is not replaced. It is checked in every sit
 **How to work here:** push to a branch, wait for the green `tests` run, then merge to `main` (live at once). `/health` and `/api/report` stay open for monitoring; the report holds no market prices.
 
 **Not for other people yet.** SEBI and NSE restrict the use of market prices in education and virtual-trading platforms; legal advice comes before any second user. Option prices are model estimates until a broker's data feed is connected.
+
+**Lock is optional (owner's decision, 22 Dec 2026):** he is the only user, so `APP_PASSWORD` is not set for now. The page can then be read by anyone with the link, but nothing can be started or changed.

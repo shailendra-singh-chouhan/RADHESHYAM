@@ -193,7 +193,6 @@
   .s-bar { height:12px; background:var(--border); border-radius:6px; overflow:hidden; margin-top:0.8rem; }
   .s-bar > div { height:100%; background:var(--cyan); width:0; }
   .s-more > summary { cursor:pointer; font-size:1.1rem; font-weight:800; padding:1rem; background:var(--card); border:1px solid var(--border); border-radius:14px; margin-bottom:1rem; }
-  .s-warn { background:var(--yellow-dim); border:1px solid var(--yellow); border-radius:12px; padding:0.8rem 1rem; margin-bottom:1rem; font-weight:700; }
 </style>
 </head>
 <body>
@@ -208,7 +207,6 @@
   </div>
 </header>
 
-<div class="s-warn" id="lockWarn" hidden></div>
 <main class="s-wrap">
   <section class="s-card" id="sNow"><h2 id="sNowT"></h2><div class="s-big" id="sNowBig">…</div><p id="sNowWhy"></p><div class="s-lines" id="sNowLines"></div></section>
   <section class="s-card"><h2 id="sMoneyT"></h2><div class="s-chips" id="sChips" role="group"></div><div class="s-big" id="sEq">…</div><p id="sEqSub"></p><div class="s-lines" id="sMoneyLines"></div></section>
@@ -910,9 +908,8 @@ function renderSimple() {
 }
 async function showLock() {
   try {
-    const s = await (await fetch('/api/lock', { cache: 'no-store' })).json(), e = document.getElementById('lockWarn');
-    e.hidden = s.locked; document.getElementById('logoutLink').hidden = !s.logged_in;
-    e.textContent = _briefLang === 'hi' ? '🔓 ताला अभी नहीं लगा: Render → Environment में APP_PASSWORD (कम से कम 8 अक्षर) डालें।' : '🔓 No lock yet: set APP_PASSWORD (8+ characters) in Render → Environment.';
+    const s = await (await fetch('/api/lock', { cache: 'no-store' })).json();
+    document.getElementById('logoutLink').hidden = !s.logged_in;
   } catch (e) { /* shown next time */ }
 }
 
