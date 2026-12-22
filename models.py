@@ -180,3 +180,16 @@ class LabRun(Base):
     id = Column(Integer, primary_key=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     payload = Column(Text, nullable=False)
+
+
+class FilterChange(Base):
+    """फ़िल्टर रजिस्टर: a situation paused or reopened for an indicator (filters.py), with the evidence."""
+    __tablename__ = "filter_changes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    ts = Column(DateTime(timezone=True), nullable=False)
+    kind = Column(String(10), nullable=False)       # indicator / plan
+    indicator = Column(String(20), nullable=False)
+    situation = Column(String(30), nullable=False)
+    action = Column(String(10), nullable=False)     # pause / open
+    payload = Column(Text, nullable=False)

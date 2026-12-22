@@ -41,6 +41,7 @@ from sqlalchemy.pool import StaticPool
 import config
 from config import IST
 import breakout
+import filters
 import virtual
 from models import Base, LabRun, VirtualAccount, VirtualTrade
 
@@ -122,14 +123,15 @@ def load_contexts():
     CTX.update(breakout.contexts(period="1y"))
 
 
-def breakout_checks(day, candles, phase=PHASE):
-    """Like engine_checks, for the first-hour breakout rule."""
+def breakout_checks(day, candles, phase=PHASE, vix=None):
+    """Like engine_checks, for the first-hour breakout rule with its paused situations."""
     out = []
     for i in range(21, len(candles)):
         if (candles[i][0] // 60 - phase) % 3:
             continue
         cs = candles[:i]
-        out.append((i, breakout.signal(cs, cs[-1][4], CTX.get(day), candles[i][0]), cs[-1][4]))
+        sig = breakout.signal(cs, cs[-1][4], CTX.get(day), candles[i][0])
+        out.append((i, filters.plan_gate(sig, filters._plan["blocked"], cs, CTX.get(day), vix, day, candles[i][0]), cs[-1][4]))
     return out
 
 
@@ -239,7 +241,7 @@ def run_lab(days, live=LIVE, alt=ALT, progress=None):
                          "high": round(max(c[2] for c in candles), 2), "low": round(min(c[3] for c in candles), 2)},
                "report": report_card(candles, checks), "variants": {}}
         for v in both:
-            res = virtual_day(day, candles, breakout_checks(day, candles) if _uses_breakout(v["rules"]) else checks, vix, v["rules"])
+            res = virtual_day(day, candles, breakout_checks(day, candles, vix=vix) if _uses_breakout(v["rules"]) else checks, vix, v["rules"])
             row["variants"][v["key"]] = res
             for k, a in res["accounts"].items():
                 totals[v["key"]][k] = round(totals[v["key"]][k] + a["pnl"], 2)
@@ -544,7 +546,7 @@ def run_deep(days, progress=None):
         for v in DEEP_VARIANTS:
             if progress:
                 progress(f"deep {ph + 1}/3 · {v['key']}")
-            use = [breakout_checks(d, c, ph) for d, c, _ in days] if _uses_breakout(v["rules"]) else checks
+            use = [breakout_checks(d, c, ph, vx) for d, c, vx in days] if _uses_breakout(v["rules"]) else checks
             res[v["key"]] = continuous_run(days, use, v["rules"])
         results.append(res)
     gaps = [abs(b[1][0][1] - a[1][-1][4]) for a, b in zip(days, days[1:])]

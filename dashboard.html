@@ -293,6 +293,9 @@
   <div class="card-title" style="margin-bottom:0.2rem;">🧭 <span id="iTitle">Indicators by situation</span></div>
   <div class="card-sub" id="iAbout">Loading…</div>
   <div id="iList" style="margin-top:0.5rem;"></div>
+  <div class="card-sub" id="fTitle" style="font-weight:700;color:var(--text);margin-top:0.7rem;">🚦</div>
+  <div class="card-sub" id="fAbout"></div>
+  <div id="fList"></div>
   <div class="card-sub" id="iRegTitle" style="font-weight:700;color:var(--text);margin-top:0.7rem;">💸</div>
   <div id="iReg"></div>
   <div class="card-sub" id="iTrTitle" style="font-weight:700;color:var(--text);margin-top:0.7rem;">📒</div>
@@ -1015,11 +1018,32 @@ function renderInd() {
     const d = _el('details', 'v-acc'); d.dataset.k = i.key; d.open = opened.has(i.key);
     d.append(_el('summary', null, `${t(i.name)} · ${line(i.all)}`));
     i.situations.forEach(s => d.append(_el('div', 'v-meta', `${t(s.name)}: ${line(s)}`)));
+    const pz = x.filters && x.filters.indicators[i.key];
+    if (pz) d.append(_el('div', 'v-meta', pz.paused.length ? `⏸️ ${x.filters.active ? (hi ? 'यहाँ रोका' : 'Paused in') : (hi ? 'यहाँ कमज़ोर (रोक अभी लागू नहीं)' : 'Weak in (not enforced)')}: ${pz.paused.map(p => t(p.name)).join(' · ')}` : (hi ? '▶️ हर जाँची हुई परिस्थिति में चालू' : '▶️ On in every situation')));
     const a = i.account;
     d.append(_el('div', 'v-meta', `💼 ${hi ? 'इसका खाता' : 'Its account'}: ${rs(a.equity, 0)} · ${hi ? 'सौदे' : 'trades'} ${a.trades} · ${hi ? 'जीत' : 'won'} ${a.wins} · ${sgn(a.pnl)}${rs(a.pnl, 0)} · ${hi ? 'बैंक से जोड़ा' : 'added from bank'} ${rs(a.refilled_rs, 0)}${a.refills ? ` (${a.refills}×)` : ''}`));
     if (a.causes.length) d.append(_el('div', 'v-meta', a.causes.map(c => `${t(c.name)}: ${c.n}`).join(' · ')));
     box.append(d);
   });
+  const F = x.filters, fl = document.getElementById('fList'); fl.replaceChildren();
+  setText('fTitle', hi ? '🚦 परिस्थिति-फ़िल्टर — कौन-सा इंडिकेटर कहाँ रोका' : '🚦 Situation filter — which indicator is paused where');
+  if (F) {
+    const T = F.test;
+    setText('fAbout', (hi
+      ? `${F.active ? '✅ लागू' : '🧪 केवल देख रहे हैं, लागू नहीं'} · सत्र ${F.day}। पिछले ${T.sessions} दिनों पर परख (हर दिन का फ़िल्टर उससे पहले के दिनों से): जिन्हें चलने दिया ${T.kept_pts} अंक, जिन्हें रोका ${T.cut_pts} अंक; ${T.better_sessions} दिन फ़िल्टर सही रहा।`
+      : `${F.active ? '✅ In force' : '🧪 Watching only, not enforced'} · session ${F.day}. Tested on the last ${T.sessions} sessions (each day's filter from earlier days only): let through ${T.kept_pts} pts, stopped ${T.cut_pts} pts; right on ${T.better_sessions} days.`));
+    const mp = _el('details', 'v-acc'); mp.dataset.k = 'plan';
+    if (F.plan) {
+      const off = F.plan.cells.filter(c => c.state === 'paused');
+      mp.append(_el('summary', null, `💼 ${hi ? 'पाँचों खातों का नियम' : 'Rule of the five accounts'} (${F.plan.days} ${hi ? 'दिन' : 'days'}, ${F.plan.all.n} ${hi ? 'सौदे' : 'trades'}) · ${off.length ? '⏸️ ' + off.map(c => t(c.name)).join(', ') : (hi ? 'कहीं रोक नहीं' : 'nothing paused')}`));
+      F.plan.cells.forEach(c => mp.append(_el('div', 'v-meta', `${c.state === 'paused' ? '⏸️' : c.state === 'watch' ? '…' : c.avg > 0 ? '▶️' : '⚠️'} ${t(c.name)}: ${c.avg != null ? sgn(c.avg) + rs(c.avg, 0) : '—'} ${hi ? 'प्रति सौदा' : 'a trade'} (${c.n}) · ${hi ? 'पुराने' : 'older'} ${c.old != null ? sgn(c.old) + rs(c.old, 0) : '—'} · ${hi ? 'नए' : 'newer'} ${c.new != null ? sgn(c.new) + rs(c.new, 0) : '—'}`)));
+      fl.append(mp);
+    }
+    const lg = _el('details', 'v-acc');
+    lg.append(_el('summary', null, `📒 ${hi ? 'फ़िल्टर रजिस्टर' : 'Filter register'} (${F.log.length})`));
+    F.log.forEach(c => lg.append(_el('div', 'v-meta', `${c.time} · ${c.action === 'pause' ? '⏸️' : '▶️'} ${t(c.indicator)} · ${t(c.situation)}${c.why.pts != null ? ` · ${c.why.pts} ${hi ? 'अंक' : 'pts'} (${c.why.n})` : ''}`)));
+    fl.append(lg);
+  }
   setText('iRegTitle', hi ? '🏦 बैंक रजिस्टर — पैसा कब जोड़ा, क्या फ़ेल हुआ था' : '🏦 Bank register — when money was added and what had failed');
   const reg = document.getElementById('iReg'); reg.replaceChildren();
   if (!x.refills.length) reg.append(_el('div', 'v-meta', hi ? 'अभी तक बैंक से पैसा जोड़ने की ज़रूरत नहीं पड़ी।' : 'No money added yet.'));

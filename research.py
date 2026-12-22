@@ -23,6 +23,7 @@ import time
 import yfinance as yf
 
 import config
+import filters
 import virtual
 from config import IST, NIFTY_LOT_SIZE
 
@@ -249,6 +250,33 @@ def study(data, ideas):
             "passed": [c for c in out if c["pass"]], "top": out[:14]}
 
 
+def by_situation(data):
+    """The live rule (orb60 with trend, stop 0.25, 200 points in the money) in each situation, older and
+    newer part. Paused only when both parts lose, in rupees and in points, with t <= -1 overall."""
+    cut = data[int(len(data) * TRAIN)]["day"]
+    cells, every = {}, []
+    for D in data:
+        s = orb(D, trend=True)
+        tr = trade(D, s[0], s[1], 0.25) if s else None
+        if not tr:
+            continue
+        first = [b for b in D["bars"] if b[0] + D["step"] <= 36900]
+        row = (D["day"],) + pnl(D, s[0], tr, "itm200")
+        every.append(row)
+        for t in filters.plan_tags(s[0], tr[2], max(b[2] for b in first) - min(b[3] for b in first), D["adr"], D["bars"][0][1] - D["pc"],
+                                   D["vix"], D["day"].weekday(), virtual.RULES["expiry_weekday"]):
+            cells.setdefault(t, []).append(row)
+    out = []
+    for k in filters.PLAN_SITUATIONS:
+        rows = cells.get(k, [])
+        a, b, w = stats([r for r in rows if r[0] < cut]), stats([r for r in rows if r[0] >= cut]), stats(rows)
+        enough = a["n"] >= 20 and b["n"] >= 15
+        bad = enough and all(x["avg"] < 0 and x["pts"] < 0 for x in (a, b)) and w["t"] <= -1 and len(rows) <= 0.8 * len(every)
+        out.append({"key": k, "n": len(rows), "avg": w.get("avg"), "t": w.get("t"), "win": w.get("win"), "old": a.get("avg"), "new": b.get("avg"),
+                    "state": "paused" if bad else "on" if enough else "watch"})
+    return {"all": stats(every), "from": data[0]["day"].isoformat(), "to": data[-1]["day"].isoformat(), "days": len(data), "cells": out}
+
+
 def run(progress=None):
     t0 = time.time()
     say = progress or (lambda s: None)
@@ -259,5 +287,7 @@ def run(progress=None):
         say(f"research · {key}")
         data = prepare(fetch_bars(interval, period), vix, minutes)
         res[key] = study(data, ideas) if len(data) >= 30 else {"days": len(data)}
+        if key == "hourly" and len(data) >= 30:
+            res["situations"] = by_situation(data)
     res["elapsed_s"] = round(time.time() - t0, 1)
     return res

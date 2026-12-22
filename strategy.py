@@ -18,6 +18,7 @@ import config
 import breakout
 import brief
 import replay
+import filters
 import scoreboard
 import virtual
 from config import SYMBOLS, AUTO_TRADE_ENABLED
@@ -524,6 +525,12 @@ def indicator_poller(db_session_factory=None):
                 now = config.get_ist_now()
                 ctx = breakout.today_context(now)
                 trade_signal = breakout.signal(candles, spot, ctx, now.hour * 3600 + now.minute * 60 + now.second)
+                try:                               # paused situations of the plan accounts' rule
+                    with db_session_factory() as fdb:
+                        trade_signal = filters.plan_gate(trade_signal, filters.plan_blocked(fdb), candles, ctx, shared_state.get("vix"),
+                                                         now.date(), now.hour * 3600 + now.minute * 60 + now.second)
+                except Exception as e:
+                    logger.error(f"Filter error: {e}")
                 shared_state["trade_signal"] = trade_signal
                 shared_state["candles"] = [[c[0], *(round(x, 2) for x in c[1:])] for c in candles]
                 virtual.set_status(trade_signal["status"], round(breakout.STOP_ADR * ctx["adr"], 2) if ctx else None)

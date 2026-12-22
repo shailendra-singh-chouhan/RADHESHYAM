@@ -24,6 +24,7 @@ import time
 from collections import defaultdict
 
 import config
+import filters
 import virtual
 from config import IST, NIFTY_LOT_SIZE
 from models import IndicatorAccount, IndicatorCheck, IndicatorTrade, Refill
@@ -214,6 +215,7 @@ def on_check(factory, signal, trade_signal, spot, candles, ctx, vix, now=None, b
             cut = virtual._utc(now - dt.timedelta(seconds=AHEAD_S))
             _fill_later(db, cut, None, spot)
             db.add(IndicatorCheck(ts=virtual._utc(now), spot=round(spot, 2), votes=json.dumps(v), situation=json.dumps(tags), rebuilt=False))
+            flt = filters.current(db, now)
             expiry = virtual.contract_expiry(now)
             can_enter = dt.time(9, 45) <= now.time() <= virtual.ENTRY_UNTIL and ctx
             accs = {a.key: a for a in db.query(IndicatorAccount).all()}
@@ -232,6 +234,9 @@ def on_check(factory, signal, trade_signal, spot, candles, ctx, vix, now=None, b
                     t = None
                 if t or not x or x == before or not can_enter:
                     continue                       # only a fresh signal opens a trade
+                if flt["active"] and filters.stopped_by(flt["table"], k, tags):
+                    acc.last_vote = 0              # paused here; may still enter once the situation changes
+                    continue
                 opt, strike = ("CE" if x > 0 else "PE"), int(round(spot / 50) * 50)
                 iv = float(vix) if vix and vix > 0 else virtual.RULES["default_iv"]
                 prem = round(virtual.bs_price(spot, strike, virtual._years_to(expiry, now), iv, opt) + virtual.RULES["slippage_pts"], 2)
@@ -318,6 +323,7 @@ def backfill(factory):
                                               after30=round((later[4] - spot) * scale, 2) if later else None))
                     n += 1
             db.commit()
+        filters.reset()
         logger.info(f"Scoreboard: {n} past checks written")
         return n
     except Exception as e:
@@ -400,6 +406,6 @@ def read(db):
                "name": f"NIFTY {t.strike} {t.opt_type}", "pnl_rs": t.pnl_rs, "status": t.status, "cause": _name(CAUSES, t.cause),
                "exit": _name(EXITS, t.exit_reason), "situation": [_name(SITUATIONS, s) for s in json.loads(t.situation or "[]")]} for t in trades[:40]]
     data = {"checks": len(checks) - others, "other_checks": others, "live_checks": live, "ahead_min": AHEAD_S // 60, "need_pts": NEED_PTS, "min_n": MIN_N,
-            "indicators": out, "refills": reg, "recent": recent}
+            "indicators": out, "refills": reg, "recent": recent, "filters": filters.page(db)}
     _cache.update(at=time.time(), data=data)
     return data

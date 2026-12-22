@@ -276,3 +276,11 @@ Changes are written by date in `virtual.CHANGES` (📝 change diary on the dashb
 **More records, no new dependency:** indicators `prevday` (beyond the previous day's high/low) and `bnf` (BankNifty clearly above/below its own day's average); all indicators are also recorded on BankNifty and Sensex (tag `sym_…`, moves scaled to NIFTY-sized points, not traded, kept out of the NIFTY figures).
 
 **Old quote again (22 Dec, 21:44):** Yahoo's dated quote itself was sometimes the previous day's. `get_index_quote()` now takes the 1-minute candles when an Indian quote is older than the last session, and never goes back from a newer quote to an older one. The virtual accounts were already protected by `price_usable()`.
+
+## Situation filter (22 Dec 2026, `filters.py`)
+
+The owner's rule: a losing indicator is not replaced. It is checked in every situation and every portfolio, and paused only in the situation where it fails. All conditions are in the docstring of `filters.py`: 100+ checks from 5+ sessions, against the indicator by 2+ points on average and in both the older and the newer half, also on BankNifty or Sensex, not contradicted by its own account, and not nearly its whole record. Time of day and kind of market are judged as a pair when there is enough evidence.
+
+- **Proof before use:** `walk_forward()` builds each session's filter from earlier sessions only. The filter is enforced only while the stopped signals did worse than the ones let through, on at least two sessions of three and with t >= 1; otherwise it is only shown.
+- **The day's filter is fixed before the day** and recording continues while paused, so a situation reopens by itself. Changes are rows in `filter_changes`.
+- **The five plan accounts** share one rule (`breakout.py`), judged by situation on two years of data (`research.by_situation`, refreshed every Friday): paused when the older and the newer part both lose in rupees and points and t <= -1. The replay lab applies the same pauses.
