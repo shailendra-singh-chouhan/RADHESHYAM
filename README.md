@@ -265,9 +265,9 @@ The owner's rule: do not count days; keep records of **which indicator was used,
 
 Changes are written by date in `virtual.CHANGES` (📝 change diary on the dashboard); old entries are never deleted.
 
-## Overdraft, market calendar, honest data (22 Dec 2026, night)
+## Bank top-up, market calendar, honest data (22 Dec 2026, night)
 
-**Overdraft** (`RULES["overdraft_pct"]` = 100): an account may pay for a trade with up to 100% of its starting money on top of its own balance, so no profile is shut out. The signal, the stop (a quarter of the average daily range) and the 1% risk target are the same for every size and never shrink because the account is small. Every use is one row in `virtual_refills` (kind `od_plan` / `od_ind`) with the share used and its tier (25 / 50 / 100%). Only when own money and overdraft together cannot pay for one lot is the account refilled. Real brokers do not lend for option buying: this is a rule of the simulation. No interest is charged.
+**Money added from the user's bank** (`RULES["topup_pct"]` = 25, 50, 100; `virtual.topup`): no account is ever shut out. When the balance cannot pay for one lot, the user adds his own money, the smallest of 25 / 50 / 100% of the starting money that is enough (if even 100% is short, 1.2 times what is missing). It is a deposit, not a loan: nothing is owed, a balance cannot go below zero, and no interest applies. Each deposit is a row in `virtual_refills` with what had failed before it. Deposits are never profit; the return is measured on all money put in. Signal, stop and the 1% risk target are the same for every size. (An overdraft version was live for about an hour on 22 Dec with the market closed and was never used.)
 
 **Market times** (rules since 7 Dec 2026; `config.market_phase`): NIFTY itself 9:15–15:30, F&O to 15:45, index contracts on their expiry day to 15:30 with settlement on the 15:00–15:30 average. Trades are now held to **15:25** (was 15:15). NIFTY, whose price drives the simulation, stops at 15:30, so later exits cannot be priced. An option expiring that day is closed at 15:00; a new trade after 13:30 that day uses next week's option (`contract_expiry`). Holidays to the end of 2027 are in `config.HOLIDAYS` (BSE notice 20261222-8); a holiday moves the expiry to the trading day before. The two-year research still exits at 15:15 (its bars are hourly).
 

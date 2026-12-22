@@ -8,7 +8,8 @@ Three records, none of them counted by days:
 2. INDICATOR ACCOUNTS — one virtual ₹25,000 account per indicator. Each trades only its own
    indicator's fresh signals (1 ATM lot, same stop for all), so a loss has one clear owner.
    Every closed trade gets a cause: wrong direction, profit given back, or time and costs.
-3. REFILL REGISTER — when an account can no longer pay for one lot it is refilled, and the
+3. REGISTER — when an account can no longer pay for one lot, the user adds his own money
+   (virtual, as if from his bank: 25/50/100% of the start), and the
    register says how much, and what had failed since the last refill. The five plan accounts
    use the same register.
 
@@ -120,7 +121,7 @@ def cause_of(t):
 
 
 def _refill(db, kind, key, acc, need, now, trades):
-    """Bring an account back to its start (or to 1.2 x what one lot needs) and write why."""
+    """Add the user's own money, just enough of a step (virtual.topup) for one lot, and write why."""
     last = db.query(Refill).filter(Refill.kind == kind, Refill.account_key == key).order_by(Refill.id.desc()).first()
     if last:
         since = virtual._aware(last.ts)
@@ -138,23 +139,15 @@ def _refill(db, kind, key, acc, need, now, trades):
     main = min(lost, key=lambda k: lost[k][1]) if lost and net < 0 else "price"
     bad = min(where, key=where.get) if where and min(where.values()) < 0 else None
     before = acc.equity
-    target = round(max(acc.start_capital, need * 1.2), 2)
-    acc.equity = target
+    amount, pct = virtual.topup(before, acc.start_capital, need)
+    acc.equity = round(before + amount, 2)
     if hasattr(acc, "peak_equity"):
-        acc.peak_equity = max(acc.peak_equity, target)
-    db.add(Refill(kind=kind, account_key=key, ts=virtual._utc(now), before=round(before, 2), amount=round(target - before, 2),
-                  payload=json.dumps({"need": round(need, 2), "trades": len(closed), "wins": causes["win"][0] if "win" in causes else 0,
+        acc.peak_equity = round(acc.peak_equity + amount, 2)      # added money neither hides nor makes a fall
+    db.add(Refill(kind=kind, account_key=key, ts=virtual._utc(now), before=round(before, 2), amount=amount,
+                  payload=json.dumps({"need": round(need, 2), "pct": pct, "trades": len(closed), "wins": causes["win"][0] if "win" in causes else 0,
                                       "net": round(net, 2), "main": main, "bad_situation": bad,
                                       "causes": {k: [v[0], round(v[1], 2)] for k, v in causes.items()}}, ensure_ascii=False)))
-    logger.info(f"Refill: {kind} {key} +{target - before:.0f} ({main})")
-
-
-def log_overdraft(db, kind, acc, need, now):
-    """Register one trade paid partly with borrowed money. amount = borrowed for this trade."""
-    used = need - acc.equity
-    pct = used / acc.start_capital * 100
-    db.add(Refill(kind=kind, account_key=acc.key, ts=virtual._utc(now), before=round(acc.equity, 2), amount=round(used, 2),
-                  payload=json.dumps({"need": round(need, 2), "pct": round(pct, 1), "tier": 25 if pct <= 25 else 50 if pct <= 50 else 100})))
+    logger.info(f"Refill: {kind} {key} +{amount:.0f} ({main})")
 
 
 def refill_plan_account(db, acc, need, now):
@@ -243,10 +236,8 @@ def on_check(factory, signal, trade_signal, spot, candles, ctx, vix, now=None, b
                 iv = float(vix) if vix and vix > 0 else virtual.RULES["default_iv"]
                 prem = round(virtual.bs_price(spot, strike, virtual._years_to(expiry, now), iv, opt) + virtual.RULES["slippage_pts"], 2)
                 need = prem * NIFTY_LOT_SIZE * 1.001 + virtual.RULES["cash_buffer_rs"]
-                if acc.equity + acc.start_capital * virtual.RULES["overdraft_pct"] / 100 < need:
-                    _refill(db, "indicator", k, acc, need, now, db.query(IndicatorTrade).filter(IndicatorTrade.account_key == k).all())
                 if acc.equity < need:
-                    log_overdraft(db, "od_ind", acc, need, now)
+                    _refill(db, "indicator", k, acc, need, now, db.query(IndicatorTrade).filter(IndicatorTrade.account_key == k).all())
                 stop = round(STOP_ADR * ctx["adr"], 2)
                 db.add(IndicatorTrade(account_key=k, direction="LONG" if x > 0 else "SHORT", opt_type=opt, strike=strike, expiry=expiry,
                                       qty=NIFTY_LOT_SIZE, iv=iv, risk_pts=stop, entry_index=round(spot, 2), entry_premium=prem,
@@ -394,17 +385,12 @@ def read(db):
                     + [dict(_cell(gains[k]["sym_" + s]), key=s, name=_name(OTHERS, s)) for s in OTHERS if k != "bnf"],
                     "account": {"equity": round(accs[k].equity, 2) if k in accs else START, "trades": len(closed),
                                 "wins": sum((t.pnl_rs or 0) > 0 for t in closed), "pnl": round(sum(t.pnl_rs or 0 for t in closed), 2),
-                                "open": any(t.status == "OPEN" for t in mine), "overdrafts": sum(r.kind == "od_ind" and r.account_key == k for r in refills), "refills": len(rf), "refilled_rs": round(sum(r.amount for r in rf), 2),
+                                "open": any(t.status == "OPEN" for t in mine), "refills": len(rf), "refilled_rs": round(sum(r.amount for r in rf), 2),
                                 "causes": [{"name": _name(CAUSES, c), "n": n} for c, n in causes.items()]}})
     reg = []
     for r in refills[:80]:
         p = json.loads(r.payload)
-        if r.kind.startswith("od_"):
-            reg.append({"time": virtual._fmt_ts(r.ts), "type": "overdraft", "account": _name(INDICATORS, r.account_key) if r.kind == "od_ind" else
-                        {"hi": f"₹{virtual.PROFILE[r.account_key]['start']:,} वाला खाता", "en": f"₹{virtual.PROFILE[r.account_key]['start']:,} account"},
-                        "before": r.before, "amount": r.amount, "pct": p["pct"], "tier": p["tier"]})
-            continue
-        reg.append({"time": virtual._fmt_ts(r.ts), "type": "refill",
+        reg.append({"time": virtual._fmt_ts(r.ts), "pct": p.get("pct"),
                     "account": _name(INDICATORS, r.account_key) if r.kind == "indicator" else
                     {"hi": f"₹{virtual.PROFILE[r.account_key]['start']:,} वाला खाता", "en": f"₹{virtual.PROFILE[r.account_key]['start']:,} account"},
                     "before": r.before, "amount": r.amount, "trades": p["trades"], "wins": p["wins"], "net": p["net"],
