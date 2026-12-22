@@ -5,7 +5,6 @@ API Routes — Dashboard, Data, Trades, Execute, Close
 import os
 from fastapi import APIRouter, Request, Depends
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from database import get_db
 from models import Trade
@@ -15,7 +14,9 @@ import brief
 import config
 import journal
 import replay
+import auth
 import scoreboard
+import simple
 import virtual
 from database import SessionLocal
 from datetime import date
@@ -25,10 +26,6 @@ from config import AUTO_TRADE_ENABLED, MAX_DAILY_LOSS, get_ist_now
 router = APIRouter()
 
 DASHBOARD_FILE = os.path.join(os.path.dirname(__file__), "dashboard.html")
-
-
-class ExecuteTradeRequest(BaseModel):
-    signal: str = "WAIT"
 
 
 def load_dashboard_html():
@@ -158,32 +155,6 @@ def get_trades(db: Session = Depends(get_db)):
     return {"trades": result}
 
 
-@router.post("/api/execute_trade")
-def execute_trade(body: ExecuteTradeRequest, db: Session = Depends(get_db)):
-    signal = body.signal
-
-    spot = shared_state.get("spot", 0)
-    if not spot:
-        return {"error": "No spot price available"}
-
-    trade = trading.open_paper_trade(db, signal, spot)
-    if trade:
-        return {"status": "ok", "trade_id": trade.id, "direction": trade.direction, "entry": trade.entry_price}
-    return {"error": "Cannot open trade — check risk limits or existing active trade"}
-
-
-@router.post("/api/close_trade")
-def close_trade(request: Request, db: Session = Depends(get_db)):
-    spot = shared_state.get("spot", 0)
-    if not spot:
-        return {"error": "No spot price available"}
-
-    trade = trading.close_paper_trade(db, spot)
-    if trade:
-        return {"status": "ok", "pnl": trade.pnl, "exit": trade.exit_price}
-    return {"error": "No active trade to close"}
-
-
 # ─── Daily Brief ────────────────────────────────────────────────────
 def _parse_day(day: str) -> date:
     try:
@@ -222,10 +193,10 @@ def brief_rebuild(day: str = None, db: Session = Depends(get_db)):
     return brief.save_brief(db, d, brief.build_brief(db, d))
 
 
-# ─── Virtual accounts (1000% plan) ───────────────────────────────────
+# ─── Virtual accounts  ───────────────────────────────────
 @router.get("/api/virtual")
 def virtual_accounts(db: Session = Depends(get_db)):
-    """Virtual-money paper accounts, one per stage of the 1000% plan (read-only)."""
+    """Virtual-money paper accounts, one per stage of the five virtual accounts (read-only)."""
     return virtual.summary(db, shared_state.get("spot", 0) or 0, shared_state.get("vix"))
 
 
@@ -279,3 +250,14 @@ def virtual_journal(limit: int = 60, db: Session = Depends(get_db)):
 def indicator_scoreboard(db: Session = Depends(get_db)):
     """Which indicator works in which situation, the indicator accounts and the refill register."""
     return scoreboard.read(db)
+
+
+@router.get("/api/report")
+def public_report(db: Session = Depends(get_db)):
+    """Health of the experiment in numbers, without market prices (open, see auth.py)."""
+    return simple.report(db)
+
+
+@router.get("/api/lock")
+def lock_state(request: Request):
+    return auth.status(request)

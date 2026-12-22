@@ -4,7 +4,7 @@ GOAT PRO — Daily Brief
 An educational end-of-day summary of the user's own PAPER trades and of what the
 GOAT PRO engine saw during the day. It is built only from:
   * the trades table (paper trades),
-  * the virtual_trades table (the five virtual-money accounts of the 1000% plan),
+  * the virtual_trades table (the five virtual-money accounts of the five virtual accounts),
   * the signal_logs table (every engine check during market hours) — also for the
     engine's report card: was NIFTY on the signal's side 30 minutes later?
   * Yahoo Finance daily candles (NIFTY, BANKNIFTY, INDIA VIX),

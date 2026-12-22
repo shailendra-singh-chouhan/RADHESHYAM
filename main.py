@@ -7,11 +7,11 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text, inspect
 
 from database import engine, SessionLocal
 from models import Base
+import auth
 import routes
 import strategy
 import stocks
@@ -102,14 +102,11 @@ async def lifespan(app: FastAPI):
     logger.info("GOAT PRO shut down")
 
 
-app = FastAPI(title="GOAT PRO", version="3.0", lifespan=lifespan)
+# /docs is off: it was a public form for every button of the server. No CORS: only our own page calls the API.
+app = FastAPI(title="GOAT PRO", version="4.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.middleware("http")(auth.guard)
+app.add_api_route("/login", auth.login, methods=["GET", "POST"], include_in_schema=False)
+app.add_api_route("/logout", auth.logout, methods=["GET"], include_in_schema=False)
 
 app.include_router(routes.router)

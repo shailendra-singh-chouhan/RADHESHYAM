@@ -4,7 +4,7 @@ Trade        : paper trades (unchanged)
 SignalLog    : one row per engine signal check during market hours (for the Daily Brief)
 DailyBrief   : the saved end-of-day brief, one row per IST trading day
 VirtualAccount / VirtualTrade : virtual-money paper accounts that follow the
-               "1000% Capital Growth Plan" stages (see virtual.py)
+               five sizes of account (see virtual.py)
 LabRun       : results of the replay lab (see replay.py)
 """
 
@@ -48,7 +48,7 @@ class DailyBrief(Base):
 
 
 class VirtualAccount(Base):
-    """One virtual-money account per stage of the 1000% plan. Money is not real."""
+    """One virtual-money account per stage of the five virtual accounts. Money is not real."""
     __tablename__ = "virtual_accounts_v3"
 
     id = Column(Integer, primary_key=True, index=True)

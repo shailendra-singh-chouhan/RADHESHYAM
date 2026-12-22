@@ -18,7 +18,8 @@ PROOF BEFORE USE. walk_forward() replays the past: each day's filter is built on
 before it. The filter is applied only while the signals it would have stopped did worse than the
 ones it let through, on two sessions of three and by a clear margin (t >= 1); otherwise it is shown but not used.
 
-THE FIVE PLAN ACCOUNTS all trade one rule (breakout.py). Its situations are judged on two years of
+THE FIVE ACCOUNTS all trade one rule (breakout.py). It is frozen for its first 40 live decisions
+(virtual.FREEZE); until then a weak situation is only shown. Its situations are judged on two years of
 data (research.by_situation), again in an older and a newer part.
 
 A day's filter is fixed before that day, from earlier days only. Every change is a row in
@@ -239,6 +240,10 @@ def plan_tags(side, end_s, first_range, adr, gap, vix, weekday, expiry_weekday=1
 
 def plan_blocked(db):
     """Situations paused for the plan accounts, from the newest two-year research."""
+    import simple
+    if simple.frozen(db):                       # the rule stays as it is until virtual.FREEZE is over
+        _plan.update(id=None, blocked=[])
+        return []
     row = db.query(LabRun).filter(LabRun.payload.like('%"kind": "research"%')).order_by(LabRun.id.desc()).first()
     if row and row.id != _plan["id"]:
         cells = (json.loads(row.payload).get("situations") or {}).get("cells") or []

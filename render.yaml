@@ -9,13 +9,8 @@ services:
     healthCheckPath: /health
     autoDeploy: true
     envVars:
-      - key: ANGEL_API_KEY
-        sync: false
-      - key: ANGEL_CLIENT_ID
-        sync: false
-      - key: ANGEL_MPIN
-        sync: false
-      - key: ANGEL_TOTP_SECRET
+      # Login password of the page (8+ characters). Set by the owner in Render > Environment; never commit it.
+      - key: APP_PASSWORD
         sync: false
       # Permanent free PostgreSQL on Neon (US East, near this service).
       # Paste Neon's connection string in Render > Environment; never commit it.

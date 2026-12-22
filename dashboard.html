@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>GOAT PRO — Multi Market Command Center</title>
+<title>GOAT PRO</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
   :root {
@@ -157,7 +157,7 @@
   .brief-btn { background:var(--card-2); color:var(--text); border:1px solid var(--border-light); border-radius:6px; padding:0.2rem 0.6rem; font:inherit; font-size:0.75rem; cursor:pointer; }
   .brief-btn:focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
   .brief-disc { font-size:0.72rem; margin-top:0.5rem; font-style:italic; }
-  /* ── Virtual accounts (1000% plan) ── */
+  /* ── Virtual accounts ── */
   .v-list { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:0.6rem; margin:0.7rem 0; }
   .v-acc { background:var(--card-2); border:1px solid var(--border); border-radius:10px; padding:0.7rem 0.8rem; display:grid; gap:0.3rem; }
   .v-top { display:flex; justify-content:space-between; gap:0.5rem; font-size:0.75rem; color:var(--text-dim); font-weight:700; }
@@ -177,52 +177,45 @@
   .lab-table th:first-child, .lab-table td:first-child { text-align:left; }
   .lab-table th { color:var(--text-dim); font-weight:700; }
   .lab-table tr.lab-total td { font-weight:800; color:var(--white); }
+  /* ── First screen ── */
+  .s-wrap { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); margin-bottom:1rem; }
+  .s-card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:1.2rem; }
+  .s-card h2 { font-size:1rem; color:var(--text-dim); font-weight:700; margin-bottom:0.4rem; }
+  .s-big { font-size:1.75rem; font-weight:900; line-height:1.25; color:var(--white); }
+  .s-card p { font-size:1.05rem; margin-top:0.4rem; }
+  .s-lines { display:grid; gap:0.5rem; margin-top:0.8rem; }
+  .s-line { display:flex; justify-content:space-between; gap:0.8rem; font-size:1rem; border-top:1px solid var(--border); padding-top:0.5rem; }
+  .s-line b { text-align:right; }
+  .s-note { font-size:0.95rem; color:var(--yellow); border-top:1px solid var(--border); padding-top:0.5rem; }
+  .s-chips { display:flex; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.6rem; }
+  .s-chips button { min-height:44px; padding:0 0.9rem; border-radius:999px; border:1px solid var(--border-light); background:none; color:var(--text); font-size:1rem; font-weight:700; }
+  .s-chips button[aria-pressed="true"] { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .s-bar { height:12px; background:var(--border); border-radius:6px; overflow:hidden; margin-top:0.8rem; }
+  .s-bar > div { height:100%; background:var(--cyan); width:0; }
+  .s-more > summary { cursor:pointer; font-size:1.1rem; font-weight:800; padding:1rem; background:var(--card); border:1px solid var(--border); border-radius:14px; margin-bottom:1rem; }
+  .s-warn { background:var(--yellow-dim); border:1px solid var(--yellow); border-radius:12px; padding:0.8rem 1rem; margin-bottom:1rem; font-weight:700; }
 </style>
 </head>
 <body>
 <div class="container">
 <header>
-  <div class="brand">
-    <div>
-      <h1>GOAT PRO — Multi Market Command Center</h1>
-      <div class="brand-sub">🇮🇳 Multi Market Command Center · Personal Use Only</div>
-    </div>
-  </div>
-  <div class="header-right">
-    <div id="livePill" class="live-pill"><span class="live-dot"></span> …</div>
-    <div class="ist-time" id="istTime">--:--:--</div>
+  <div class="brand"><h1>GOAT PRO</h1><div class="brand-sub" id="brandSub" style="text-transform:none;letter-spacing:0;font-size:0.85rem;">अभ्यास खाता · असली पैसा नहीं</div></div>
+  <div class="header-right" style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+    <div id="livePill" class="live-pill">…</div>
+    <button class="brief-btn" id="briefLangBtn" type="button" aria-label="Switch language">English</button>
+    <a class="brief-btn" id="logoutLink" href="/logout" hidden style="text-decoration:none;">लॉग आउट</a>
+    <div class="ist-time" id="istTime" style="margin:0;">--:--:--</div>
   </div>
 </header>
 
-<div id="swingBanner" class="swing-banner" style="display:none;">
-  <span style="font-size:1.3rem;">📊</span>
-  <div><strong id="phaseText">बाज़ार बंद</strong> <span style="color:var(--text-dim);">· दिख रहे भाव पिछले सत्र के हैं · prices are from the last session</span></div>
-</div>
+<div class="s-warn" id="lockWarn" hidden></div>
+<main class="s-wrap">
+  <section class="s-card" id="sNow"><h2 id="sNowT"></h2><div class="s-big" id="sNowBig">…</div><p id="sNowWhy"></p><div class="s-lines" id="sNowLines"></div></section>
+  <section class="s-card"><h2 id="sMoneyT"></h2><div class="s-chips" id="sChips" role="group"></div><div class="s-big" id="sEq">…</div><p id="sEqSub"></p><div class="s-lines" id="sMoneyLines"></div></section>
+  <section class="s-card"><h2 id="sProofT"></h2><div class="s-big" id="sProofBig">…</div><p id="sProofWhy"></p><div class="s-bar"><div id="sProofBar"></div></div><div class="s-lines" id="sProofLines"></div></section>
+</main>
 
-<div class="sessions">
-  <div class="session" id="sess1"><div class="session-name">🔥 Opening</div><div class="session-time">9:15–11:00</div><div class="session-desc">High Volatility</div></div>
-  <div class="session" id="sess2"><div class="session-name">😴 Mid</div><div class="session-time">11:00–1:00</div><div class="session-desc">Choppy — Careful</div></div>
-  <div class="session" id="sess3"><div class="session-name">📈 Afternoon</div><div class="session-time">1:00–2:30</div><div class="session-desc">Momentum Returns</div></div>
-  <div class="session" id="sess4"><div class="session-name">💥 Power Hour</div><div class="session-time">2:30–3:30</div><div class="session-desc">Explosive Moves</div></div>
-</div>
-
-<div class="cap-row">
-  <div class="cap-item"><span class="cap-label">💼 Virtual capital (5)</span><span class="cap-val" id="capitalDisplay">--</span></div>
-  <div class="cap-item"><span class="cap-label">📈 Today P&L</span><span class="cap-val up" id="todayPnl">--</span></div>
-  <div class="cap-item"><span class="cap-label">🎯 Win Rate</span><span class="cap-val" id="winRateDisplay">--</span></div>
-  <div class="cap-item"><span class="cap-label">📊 Trades</span><span class="cap-val" id="tradesDisplay">--</span></div>
-  <div class="cap-item"><span class="cap-label">🛑 Risk target / trade</span><span class="cap-val">1%</span></div>
-  <div class="cap-item"><span class="cap-label">🏦 बैंक से जोड़ा</span><span class="cap-val" id="odDisplay">--</span></div>
-</div>
-<div hidden><div class="card" style="margin-bottom:1rem;padding:0.75rem 1rem;">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
-    <span style="font-size:0.85rem;font-weight:600;">🎯 Daily Risk Used</span>
-    <span style="font-size:0.85rem;font-weight:700;" id="riskUsed">--</span>
-  </div>
-  <div style="height:8px;background:var(--border);border-radius:4px;margin-top:0.4rem;overflow:hidden;">
-    <div id="riskBar" style="width:0%;background:linear-gradient(90deg,var(--green),var(--yellow));border-radius:4px;height:100%;"></div>
-  </div>
-</div></div>
+<details class="s-more" id="more"><summary id="moreT">🔎 विस्तार</summary>
 
 <div class="ticker-bar">
   <div class="ticker-item"><div class="ticker-name">🔵 NIFTY</div><div class="ticker-price" id="tickerNifty">--</div><div class="ticker-change" id="tickerNiftyCh">--</div></div>
@@ -243,7 +236,6 @@
       <div class="nifty-change" id="niftyChange">--</div>
     </div>
     <div style="text-align:right;">
-      <div class="tag tag-y" id="niftySignalTag">--</div>
       <div style="font-size:0.75rem;color:var(--text-dim);margin-top:0.3rem;">Source: <span id="niftySource">--</span></div>
     </div>
   </div>
@@ -257,25 +249,12 @@
     <div class="stat-box"><div class="stat-label">📊 PCR</div><div class="stat-val" id="pcrDisplay">--</div></div>
     <div class="stat-box"><div class="stat-label">⚡ IV</div><div class="stat-val" id="ivDisplay">--</div></div>
     <div class="stat-box"><div class="stat-label">😰 Max Pain</div><div class="stat-val" id="maxPainDisplay">--</div></div>
-    <div class="stat-box"><div class="stat-label">✅ Signal</div><div class="stat-val" id="signalDisplay">--</div></div>
-  </div>
-</div>
-
-<div class="signal-hero wait" id="signalHero">
-  <div class="signal-badge" id="signalBadge">⏳ WAITING</div>
-  <div class="signal-title" id="signalTitle">Connecting to live data...</div>
-  <div class="signal-desc" id="signalDesc">--</div>
-  <div class="signal-levels">
-    <div class="level-box"><div class="level-label">🟢 ENTRY</div><div class="level-val" id="entryLevel">--</div></div>
-    <div class="level-box"><div class="level-label">🔴 SL</div><div class="level-val" id="slLevel">--</div></div>
-    <div class="level-box"><div class="level-label">🎯 TARGET</div><div class="level-val" id="targetLevel">--</div></div>
   </div>
 </div>
 
 <div class="card" id="briefCard" style="margin-bottom:1rem;">
   <div class="brief-head">
     <div class="card-title" style="margin-bottom:0;">📰 Daily Brief <span class="tag tag-p" id="briefKind">--</span> <span class="tag tag-b" id="briefDate">--</span></div>
-    <button class="brief-btn" id="briefLangBtn" type="button" aria-label="Switch brief language">हिंदी</button>
   </div>
   <div class="brief-headline" id="briefHeadline">Loading today's brief…</div>
   <div class="brief-grid">
@@ -303,7 +282,7 @@
 </div>
 
 <div class="card" id="vCard" style="margin-bottom:1rem;">
-  <div class="card-title" style="margin-bottom:0.2rem;">🧪 <span id="vTitle">Virtual Accounts · 1000% Plan</span> <span class="tag tag-y" id="vTag">VIRTUAL ₹</span></div>
+  <div class="card-title" style="margin-bottom:0.2rem;">🧪 <span id="vTitle">पाँच अभ्यास खाते</span> <span class="tag tag-y" id="vTag">VIRTUAL ₹</span></div>
   <div class="card-sub" id="vRules">Loading…</div>
   <div class="card-sub" id="vMarket" style="margin-top:0.3rem;"></div>
   <div class="v-note dim" id="vChanges" style="margin-top:0.3rem;"></div>
@@ -358,20 +337,6 @@
     <div class="sm-card"><div class="sm-icon">🏛️</div><div><div class="sm-title">DII Net Activity</div><div class="sm-desc" id="diiDesc">--</div><div class="sm-tag tag-y" id="diiTag">--</div></div></div>
     <div class="sm-card"><div class="sm-icon">📦</div><div><div class="sm-title">OI Long Buildup</div><div class="sm-desc" id="oiBuildDesc">--</div><div class="sm-tag tag-y" id="oiBuildTag">--</div></div></div>
     <div class="sm-card"><div class="sm-icon">💰</div><div><div class="sm-title">Put Writing</div><div class="sm-desc" id="putWriteDesc">--</div><div class="sm-tag tag-y" id="putWriteTag">--</div></div></div>
-  </div>
-</div>
-
-<div class="card" style="margin-bottom:1rem;">
-  <div class="card-title">🚀 1000% Capital Growth Plan</div>
-  <div class="growth-grid">
-    <div class="growth-card"><div class="growth-month">Month 1–2</div><div class="growth-target">₹10K → ₹25K</div><div class="growth-desc">Daily 1% compounding · 1–2 trades</div></div>
-    <div class="growth-card"><div class="growth-month">Month 3–4</div><div class="growth-target">₹25K → ₹60K</div><div class="growth-desc">Position size badhao · Expiry scalping</div></div>
-    <div class="growth-card"><div class="growth-month">Month 5–6</div><div class="growth-target">₹60K → ₹1.5L</div><div class="growth-desc">Multi-market · Smart Money follow</div></div>
-    <div class="growth-card"><div class="growth-month">Month 7–9</div><div class="growth-target">₹1.5L → ₹4L</div><div class="growth-desc">2–3 lots · Commodity add karo</div></div>
-    <div class="growth-card"><div class="growth-month">Month 10–12</div><div class="growth-target">₹4L → ₹10L+</div><div class="growth-desc">Full GOAT mode · 1000% achieved!</div></div>
-  </div>
-  <div style="margin-top:0.75rem;padding:0.6rem;background:rgba(245,158,11,0.05);border-left:3px solid var(--yellow);border-radius:0 6px 6px 0;font-size:0.8rem;color:var(--text-dim);">
-    <strong>🔑 Key Rule:</strong> Kabhi bhi 1% se zyada risk mat lo · Loss limit hit ho toh screen band karo · Process follow karo! <span style="opacity:0.7;">(Reference plan — not tied to live account data.)</span>
   </div>
 </div>
 
@@ -454,6 +419,7 @@
 <div class="footer">
   ⏱️ Last Updated: <span id="lastUpdated">--</span> · Data source: <span id="footerSource">--</span> · Polls every 5 sec (continues even when market is closed)
 </div>
+</details>
 
 </div>
 <script>
@@ -552,38 +518,11 @@ function populateAll(d) {
   if (prevClose) setText('niftyPrev', fmt.n(prevClose));
   setText('niftySource', d.data_source || '--');
 
-  const sig = d.real_signal || {};
-  const sigText = sig.signal || 'WAIT';
-  const blind = sigText === 'NO_DATA';
-  const sigLabel = blind ? 'ENGINE BLIND' : sigText;
-  setText('niftySignalTag', sigLabel);
-  setClass('niftySignalTag', 'tag ' + (sigText === 'LONG' ? 'tag-g' : (sigText === 'SHORT' || blind) ? 'tag-r' : 'tag-y'));
-
   const oi = d.oi_data || {};
   setText('pcrDisplay', oi.pcr ? oi.pcr.toFixed(2) : '--');
   const greeks = d.greeks || {};
   setText('ivDisplay', greeks.iv ? greeks.iv.toFixed(1) + '%' : '--');
   setText('maxPainDisplay', oi.max_pain || '--');
-  setText('signalDisplay', sigLabel);
-  setColor('signalDisplay', sigText === 'LONG' ? 'var(--green)' : (sigText === 'SHORT' || blind) ? 'var(--red)' : 'var(--yellow)');
-
-  // === SIGNAL HERO ===
-  setClass('signalHero', 'signal-hero ' + (sigText === 'LONG' ? '' : (sigText === 'SHORT' || blind) ? 'sell' : 'wait'));
-  setText('signalBadge', blind ? 'NO DATA' : (sig.confidence ? sig.confidence + '/6 confidence' : 'WAITING'));
-  setText('signalTitle', sigLabel + (sig.note ? ' — ' + sig.note : ''));
-  setText('signalDesc', sig.note || 'No signal computed yet.');
-
-  const active = d.active_trade;
-  if (active) {
-    setText('entryLevel', fmt.n(active.entry));
-    setText('slLevel', fmt.n(active.sl));
-    setText('targetLevel', fmt.n(active.target));
-  } else {
-    setText('entryLevel', '--');
-    setText('slLevel', '--');
-    setText('targetLevel', '--');
-  }
-
   // === INDICATOR DASHBOARD ===
   const ind = d.indicators || {};
   setText('rsiVal', ind.rsi != null ? ind.rsi.toFixed(1) : '--');
@@ -717,14 +656,6 @@ function populateAll(d) {
     }
   }
 
-  // === P&L / RISK ===
-  if (d.session_pnl_rs != null) {
-    const riskUsed = Math.min(100, Math.abs(d.session_pnl_rs) / 5000 * 100);
-    setText('riskUsed', Math.round(riskUsed) + '%');
-    const riskBar = document.getElementById('riskBar');
-    if (riskBar) riskBar.style.width = riskUsed + '%';
-  }
-
   // === LAST UPDATED / FOOTER ===
   setText('lastUpdated', d.last_update ? new Date(d.last_update).toLocaleString('en-IN', {timeZone:'Asia/Kolkata'}) : '--');
   setText('footerSource', d.data_source || '--');
@@ -734,16 +665,12 @@ function populateAll(d) {
   if (pill) {
     if (d.market_status === 'OPEN') {
       pill.className = 'live-pill';
-      pill.innerHTML = '<span class="live-dot"></span> LIVE';
+      pill.innerHTML = '<span class="live-dot"></span> ' + (_briefLang === 'hi' ? 'बाज़ार खुला' : 'LIVE');
     } else {
       pill.className = 'live-pill closed-pill';
-      pill.innerHTML = '⏸️ MARKET ' + (d.market_status || 'CLOSED') + ' (data still updating)';
+      pill.textContent = '⏸️ ' + (_briefLang === 'hi' ? 'बाज़ार बंद' : 'MARKET CLOSED');
     }
   }
-  const swingBanner = document.getElementById('swingBanner');
-  if (swingBanner) swingBanner.style.display = (d.market_status === 'OPEN') ? 'none' : 'flex';
-
-  if (d.phase) setText('phaseText', d.phase.hi + ' · ' + d.phase.en);
   drawCandles();
 }
 
@@ -753,7 +680,7 @@ document.querySelectorAll('.chart-tab').forEach(b => b.addEventListener('click',
 }));
 async function drawCandles() {
   const c = document.getElementById('candleChart');
-  if (!c) return;
+  if (!c || !document.getElementById('more').open) return;
   const ctx = c.getContext('2d');
   const w = c.width = c.offsetWidth;
   const h = c.height = c.offsetHeight;
@@ -801,18 +728,13 @@ async function drawCandles() {
 function updateClock() {
   const ist = new Date(new Date().toLocaleString('en-US', {timeZone:'Asia/Kolkata'}));
   setText('istTime', ist.toLocaleTimeString('en-IN', {hour12:false}) + ' IST');
-  const t = ist.getHours()*100 + ist.getMinutes();
-  setClass('sess1', 'session' + (t>=915 && t<1100 ? ' session-active' : ''));
-  setClass('sess2', 'session' + (t>=1100 && t<1300 ? ' session-active' : ''));
-  setClass('sess3', 'session' + (t>=1300 && t<1430 ? ' session-active' : ''));
-  setClass('sess4', 'session' + (t>=1430 && t<=1530 ? ' session-active' : ''));
 }
 
 // === DAILY BRIEF (from /api/brief/today, refreshed every 5 min) ===
 const BRIEF_POLL_MS = 300000;
 let _brief = null;
-let _briefLang = 'en';
-try { _briefLang = localStorage.getItem('goatBriefLang') === 'hi' ? 'hi' : 'en'; } catch (e) {}
+let _briefLang = 'hi';
+try { _briefLang = localStorage.getItem('goatLang') === 'en' ? 'en' : 'hi'; } catch (e) {}
 
 function renderBrief() {
   const b = _brief;
@@ -878,8 +800,8 @@ async function fetchBrief() {
   const btn = document.getElementById('briefLangBtn');
   if (btn) btn.addEventListener('click', () => {
     _briefLang = _briefLang === 'hi' ? 'en' : 'hi';
-    try { localStorage.setItem('goatBriefLang', _briefLang); } catch (e) {}
-    renderBrief();
+    try { localStorage.setItem('goatLang', _briefLang); } catch (e) {}
+    renderBrief(); renderSimple(); showLock(); if (_lastData) populateAll(_lastData);
     if (typeof renderVirtual === 'function') renderVirtual();
     if (typeof renderJournal === 'function') renderJournal();
     if (typeof renderInd === 'function') renderInd();
@@ -887,11 +809,11 @@ async function fetchBrief() {
   });
 })();
 
-// === VIRTUAL ACCOUNTS — 1000% plan (from /api/virtual, refreshed every 60 s) ===
+// === VIRTUAL ACCOUNTS (from /api/virtual, refreshed every 60 s) ===
 const VIRTUAL_POLL_MS = 60000;
 let _virtual = null;
 const V_TXT = {
-  en: { title: 'Virtual Accounts · 1000% Plan', tag: 'VIRTUAL ₹',
+  en: { title: 'Five practice accounts', tag: 'VIRTUAL ₹',
         rules: r => r.engine === 'breakout60' ? `One trade a day at most: the first hour's range (9:15–10:15) must break at a full hour (11:15–14:15) in the direction of the daily trend · NIFTY weekly option buy, up to ${r.itm_steps * 50} points in the money when the balance allows · stop a quarter of the average daily range, no trailing, held to ${r.square_off} (an expiring option to ${r.expiry_exit}; new trades after ${r.expiry_entry_until} that day use next week's option) · if money is short, the user adds 25/50/100% of the start from his bank · aim ${r.risk_pct}% risk, at least 1 lot · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · prices estimated, matched to real ones` : `NIFTY weekly ATM option buy (LONG → CE, SHORT → PE) · price: Black-Scholes + India VIX (estimate) · stop ${r.sl_atr_mult}×ATR(${r.atr_minutes}-min) on NIFTY (no cap), breakeven at +${r.breakeven_at_r}R, then ATR trailing · no fixed target · aim ${r.risk_pct}% risk, at least 1 lot · opposite signal closes only at ${r.reverse_min_confidence}/6 · ${r.cooldown_min}-min cool-down after each exit · no trade cap, no daily loss stop · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · entries at ${r.min_confidence}/6 or more, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, none within ${r.no_chase_atr}×ATR of the day's low (SHORT) / high (LONG)` : ''}, square-off ${r.square_off} · expiry day (Tue): entries till ${r.expiry_entry_until}, out by ${r.expiry_exit}`,
         market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' pts' : '--'} · expiry ${m.expiry || '--'}`,
         trades: 'Trades', win: 'Win', today: 'Today', losses: 'losses', dd: 'Max DD', next: 'Next trade', lot: 'lot',
@@ -900,7 +822,7 @@ const V_TXT = {
         prev: 'Run 1', prevNote: 'kept as history',
         recent: '📒 Recent virtual trades', none: 'No virtual trades yet — they start by themselves when the engine gives a LONG/SHORT signal in market hours.',
         off: 'Virtual trading is switched off on the server.', err: '⚠️ Virtual accounts could not be loaded yet.' },
-  hi: { title: 'आभासी खाते · 1000% योजना', tag: 'आभासी ₹',
+  hi: { title: 'पाँच अभ्यास खाते', tag: 'आभासी ₹',
         rules: r => r.engine === 'breakout60' ? `दिन में ज़्यादा से ज़्यादा एक सौदा: पहले घंटे (9:15–10:15) की रेंज किसी पूरे घंटे (11:15–14:15) पर टूटे और बड़ा रुझान भी उसी ओर हो · NIFTY साप्ताहिक ऑप्शन ख़रीद, बैलेंस हो तो ${r.itm_steps * 50} अंक तक ITM · स्टॉप रोज़ की औसत चाल का चौथाई, ट्रेलिंग नहीं, ${r.square_off} तक रखना (उसी दिन ख़त्म होने वाला ऑप्शन ${r.expiry_exit} तक; ${r.expiry_entry_until} के बाद का सौदा अगले हफ़्ते के ऑप्शन में) · पैसा कम पड़े तो यूज़र बैंक से शुरुआती पैसे का 25/50/100% जोड़ता है · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · भाव अनुमानित, असली भाव से मिलाए हुए` : `NIFTY साप्ताहिक ATM ऑप्शन ख़रीद (LONG → CE, SHORT → PE) · भाव: Black-Scholes + India VIX (अनुमान) · स्टॉप NIFTY पर ${r.sl_atr_mult}×ATR (${r.atr_minutes} मिनट, कोई ऊपरी सीमा नहीं), +${r.breakeven_at_r}R पर ब्रेकइवन, फिर ATR ट्रेलिंग · तय लक्ष्य नहीं · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · उल्टा संकेत ${r.reverse_min_confidence}/6 होने पर ही सौदा बंद · हर निकास के बाद ${r.cooldown_min} मिनट ठहराव · सौदों की गिनती या रोज़ की हानि पर कोई रोक नहीं · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · प्रवेश ${r.min_confidence}/6 या ज़्यादा पर, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, दिन के निचले छोर (SHORT) / ऊँचे छोर (LONG) से ${r.no_chase_atr}×ATR के भीतर नहीं` : ''}, ${r.square_off} पर सब बंद · एक्सपायरी दिन (मंगल): प्रवेश ${r.expiry_entry_until} तक, ${r.expiry_exit} पर बाहर`,
         market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' अंक' : '--'} · एक्सपायरी ${m.expiry || '--'}`,
         trades: 'सौदे', win: 'जीत', today: 'आज', losses: 'हार', dd: 'अधिकतम गिरावट', next: 'अगला सौदा', lot: 'लॉट',
@@ -920,18 +842,87 @@ function _el(tag, cls, text) {
   return e;
 }
 
+// === FIRST SCREEN — three answers (from /api/virtual) ===
+let _acc = 'm1';
+try { _acc = localStorage.getItem('goatAcc') || 'm1'; } catch (e) {}
+const _hdate = (iso, L) => new Date(iso + 'T12:00:00').toLocaleDateString(L === 'hi' ? 'hi-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+function _lines(id, rows) {
+  const box = document.getElementById(id); box.replaceChildren();
+  rows.filter(Boolean).forEach(x => {
+    if (typeof x === 'string') { box.append(_el('div', 's-note', x)); return; }
+    const l = _el('div', 's-line'); l.append(_el('span', null, x[0]), _el('b', x[2] || null, x[1])); box.append(l);
+  });
+}
+function renderSimple() {
+  const L = _briefLang, hi = L === 'hi', v = _virtual, w = (a, b) => hi ? a : b;
+  setText('brandSub', w('अभ्यास खाता · असली पैसा नहीं', 'Practice accounts · not real money'));
+  setText('logoutLink', w('लॉग आउट', 'Log out'));
+  setText('sNowT', w('1. नियम अभी क्या कर रहा है?', '1. What is the rule doing now?'));
+  setText('sMoneyT', w('2. मेरा पैसा', '2. My money'));
+  setText('sProofT', w('3. यह नियम कितना सही रहा?', '3. How right has the rule been?'));
+  setText('moreT', w('🔎 विस्तार: चार्ट, इंडिकेटर, डायरी, बाज़ार', '🔎 Details: chart, indicators, diary, markets'));
+  if (!v) return;
+  const a = v.accounts.find(x => x.key === _acc) || v.accounts[0], m = v.market, ph = m.phase.key, o = a.open, pct = x => (x > 0 ? '+' : '') + x.toFixed(1) + '%';
+  const upDown = d => d === 'LONG' ? w('ऊपर', 'up') : w('नीचे', 'down');
+  const st = m.status ? (m.status[L] || m.status.en) : '';
+  let big, why, rows = [];
+  if (o) {
+    big = (o.direction === 'LONG' ? '🟢 ' : '🔴 ') + w('सौदा चल रहा है', 'A trade is on');
+    why = w(`नियम मानता है कि NIFTY ${upDown(o.direction)} जाएगा।`, `The rule expects NIFTY to go ${upDown(o.direction)}.`);
+    rows = [[w('ऑप्शन', 'Option'), `${o.name} × ${o.lots}`], [w('यहाँ घाटा काटेगा (NIFTY)', 'Cuts the loss at (NIFTY)'), fmt.n(o.stop_index, 0)],
+      o.live_pnl_rs != null && [w('अभी', 'Now'), sgn(o.live_pnl_rs) + rs(o.live_pnl_rs), o.live_pnl_rs >= 0 ? 'up' : 'down']];
+  } else if (ph === 'OPEN') {
+    big = a.today_trades ? w('✋ आज का सौदा हो चुका', '✋ Today\'s trade is done') : w('✋ रुको', '✋ Wait');
+    why = st || w('डेटा आने का इंतज़ार', 'waiting for data');
+  } else {
+    big = '😴 ' + (m.phase[L] || m.phase.en);
+    why = w('अगला बाज़ार: ', 'Next session: ') + _hdate(m.next_session, L) + ', 9:15';
+  }
+  if (!o && a.today_trades) rows.push([w('आज इस खाते में', 'This account today'), sgn(a.today_pnl_rs) + rs(a.today_pnl_rs), a.today_pnl_rs >= 0 ? 'up' : 'down'], [w('आज के सौदे', 'Trades today'), a.today_trades]);
+  if (!v.proof.proven) rows.push(w('यह प्रयोग है। इसे देखकर असली पैसे से सौदा न करें।', 'This is an experiment. Do not copy it with real money.'));
+  setText('sNowBig', big); setText('sNowWhy', why); _lines('sNowLines', rows);
+
+  const chips = document.getElementById('sChips'); chips.replaceChildren();
+  v.accounts.forEach(x => { const b = _el('button', null, x.stage); b.type = 'button'; b.setAttribute('aria-pressed', x.key === a.key);
+    b.addEventListener('click', () => { _acc = x.key; try { localStorage.setItem('goatAcc', _acc); } catch (e) {} renderSimple(); }); chips.append(b); });
+  setText('sEq', rs(a.equity));
+  setText('sEqSub', w(`${rs(a.invested_rs)} लगाया · अब तक ${sgn(a.profit_rs)}${rs(a.profit_rs)} (${pct(a.return_pct)})`, `${rs(a.invested_rs)} put in · ${sgn(a.profit_rs)}${rs(a.profit_rs)} so far (${pct(a.return_pct)})`));
+  const n = a.next, left = a.profit_rs - a.best_rs, half = n && n.risk_rs > 0 ? Math.max(1, Math.ceil(a.equity / 2 / n.risk_rs)) : null;
+  _lines('sMoneyLines', [
+    n && n.lots > 0 && [w('अगले सौदे में डूब सकता है', 'Next trade can lose'), rs(n.risk_rs) + (n.risk_pct != null ? ` (${n.risk_pct.toFixed(1)}%)` : ''), n.risk_pct > 5 ? 'down' : n.risk_pct > 1.5 ? 'neutral' : 'up'],
+    half && half <= 20 && [w('आधा पैसा साफ़ होगा', 'Half the money gone after'), w(`लगातार ${half} घाटे में`, `${half} losses in a row`)],
+    a.best_rs > 0 && [w('सबसे अच्छा एक सौदा हटा दें तो', 'Without the single best trade'), sgn(left) + rs(left), left >= 0 ? 'up' : 'down'],
+    n && n.add_rs > 0 && [w('अगले सौदे से पहले जोड़ना होगा', 'To add before the next trade'), rs(n.add_rs)],
+    a.refilled_rs > 0 && [w('बैंक से जोड़ा', 'Added from the bank'), rs(a.refilled_rs)],
+    n && n.risk_pct > 5 && w('यह खाता इस सौदे के लिए छोटा है। नियम 1% जोखिम चाहता है, पर 1 लॉट से कम मिलता नहीं।', 'This account is too small for this trade. The rule wants 1% risk, but one lot is the least you can buy.')]);
+
+  const p = v.proof, t = p.test;
+  setText('sProofBig', p.proven ? w('✅ अब तक टिका हुआ', '✅ Holding up so far') : w('⏳ अभी साबित नहीं', '⏳ Not proven yet'));
+  setText('sProofWhy', w(`लाइव फ़ैसले ${p.live.n} / ${p.need}। तब तक नियम नहीं बदलेगा।`, `Live decisions ${p.live.n} / ${p.need}. The rule stays unchanged until then.`));
+  document.getElementById('sProofBar').style.width = Math.min(100, p.live.n / p.need * 100) + '%';
+  _lines('sProofLines', [
+    p.live.n > 0 && [w('लाइव जीते', 'Won live'), `${p.live.wins} / ${p.live.n}`],
+    p.live.n > 0 && [w('लाइव औसत, 1 लॉट', 'Live average, 1 lot'), sgn(p.live.avg) + rs(p.live.avg), p.live.avg >= 0 ? 'up' : 'down'],
+    t && [w(`पुराने ${t.days} दिनों पर जीत`, `Won on ${t.days} past days`), w(`100 में ${t.win}`, `${t.win} of 100`)],
+    t && [w('पुराना औसत, 1 लॉट', 'Past average, 1 lot'), sgn(t.avg) + rs(t.avg), t.avg >= 0 ? 'up' : 'down'],
+    t && [w('सबसे बड़ी गिरावट, 1 लॉट', 'Largest fall, 1 lot'), rs(-t.max_dd), 'down'],
+    t && t.t < p.need_t && w('यह औसत संयोग भी हो सकता है: भाव अनुमानित हैं और सबूत अभी कमज़ोर है।', 'This average could still be luck: prices are estimates and the evidence is weak.')]);
+}
+async function showLock() {
+  try {
+    const s = await (await fetch('/api/lock', { cache: 'no-store' })).json(), e = document.getElementById('lockWarn');
+    e.hidden = s.locked; document.getElementById('logoutLink').hidden = !s.logged_in;
+    e.textContent = _briefLang === 'hi' ? '🔓 ताला अभी नहीं लगा: Render → Environment में APP_PASSWORD (कम से कम 8 अक्षर) डालें।' : '🔓 No lock yet: set APP_PASSWORD (8+ characters) in Render → Environment.';
+  } catch (e) { /* shown next time */ }
+}
+
 function renderVirtual() {
+  renderSimple();
   const L = _briefLang, T = V_TXT[L];
   setText('vTitle', T.title);
   setText('vTag', T.tag);
   const v = _virtual;
   if (!v) return;
-  const ac = v.accounts || [], add = f => ac.reduce((s, a) => s + (f(a) || 0), 0), day = add(a => a.today_pnl_rs);
-  setText('capitalDisplay', rs(add(a => a.equity), 0));
-  setText('todayPnl', sgn(day) + rs(day, 0)); setClass('todayPnl', 'cap-val ' + (day >= 0 ? 'up' : 'down'));
-  setText('tradesDisplay', add(a => a.trades));
-  setText('winRateDisplay', add(a => a.trades) ? Math.round(add(a => a.wins) / add(a => a.trades) * 100) + '%' : '--');
-  setText('odDisplay', rs(add(a => a.refilled_rs), 0));
   setText('vRules', v.enabled ? T.rules(v.rules) : T.off);
   setText('vMarket', v.market ? '📡 ' + T.market(v.market) + (v.market.status ? ' · 🎯 ' + (v.market.status[L] || v.market.status.en) : '') : '');
   const log = document.getElementById('vChanges');
@@ -951,14 +942,11 @@ function renderVirtual() {
     (v.accounts || []).forEach(a => {
       const box = _el('div', 'v-acc');
       const top = _el('div', 'v-top');
-      top.append(_el('span', null, a.stage + ' · ' + (a.plan[L] || a.plan.en)));
-      top.append(_el('span', null, '₹' + fmt.n(a.start, 0) + ' → ₹' + fmt.n(a.target, 0)));
+      top.append(_el('span', null, a.stage + (L === 'hi' ? ' वाला खाता' : ' account')));
       box.append(top);
       const eq = _el('div', 'v-eq', rs(a.equity, 0));
       eq.append(_el('span', a.return_pct > 0 ? 'up' : (a.return_pct < 0 ? 'down' : ''), sgn(a.return_pct) + a.return_pct.toFixed(2) + '%'));
       box.append(eq);
-      const bar = _el('div', 'v-bar'); const fill = _el('div'); fill.style.width = a.progress_pct + '%'; bar.append(fill);
-      box.append(bar);
       box.append(_el('div', 'v-meta',
         `${T.trades} ${a.trades} · ${T.win} ${a.win_rate != null ? Math.round(a.win_rate) + '%' : '—'} · ${T.today} ${sgn(a.today_pnl_rs)}${rs(a.today_pnl_rs, 0)} (${a.today_trades}, ${a.today_losses} ${T.losses}) ·${a.refills ? ` 🏦 ${L === 'hi' ? 'बैंक से जोड़ा' : 'added from bank'} ${rs(a.refilled_rs, 0)} (${a.refills}×) ·` : ''} ${T.dd} ${a.max_drawdown_pct.toFixed(1)}%`));
       const n = a.next;
@@ -978,7 +966,6 @@ function renderVirtual() {
       if (a.cooldown_until) box.append(_el('div', 'v-note dim', T.cool(a.cooldown_until)));
       if (a.day_stop_text) box.append(_el('div', 'v-note', '⛔ ' + (a.day_stop_text[L] || a.day_stop_text.en)));
       if (a.note_text && !(n && n.why)) box.append(_el('div', 'v-note', '⛔ ' + (a.note_text[L] || a.note_text.en)));
-      if (a.not_simulated && a.not_simulated[L]) box.append(_el('div', 'v-note dim', 'ℹ️ ' + a.not_simulated[L]));
       list.append(box);
     });
   }
@@ -1033,7 +1020,7 @@ function renderInd() {
       ? `${F.active ? '✅ लागू' : '🧪 केवल देख रहे हैं, लागू नहीं'} · सत्र ${F.day}। पिछले ${T.sessions} दिनों पर परख (हर दिन का फ़िल्टर उससे पहले के दिनों से): जिन्हें चलने दिया ${T.kept_pts} अंक, जिन्हें रोका ${T.cut_pts} अंक; ${T.better_sessions} दिन फ़िल्टर सही रहा।`
       : `${F.active ? '✅ In force' : '🧪 Watching only, not enforced'} · session ${F.day}. Tested on the last ${T.sessions} sessions (each day's filter from earlier days only): let through ${T.kept_pts} pts, stopped ${T.cut_pts} pts; right on ${T.better_sessions} days.`));
     const mp = _el('details', 'v-acc'); mp.dataset.k = 'plan';
-    if (F.plan) {
+    if (F.plan) {   // while the rule is frozen a weak situation is only shown
       const off = F.plan.cells.filter(c => c.state === 'paused');
       mp.append(_el('summary', null, `💼 ${hi ? 'पाँचों खातों का नियम' : 'Rule of the five accounts'} (${F.plan.days} ${hi ? 'दिन' : 'days'}, ${F.plan.all.n} ${hi ? 'सौदे' : 'trades'}) · ${off.length ? '⏸️ ' + off.map(c => t(c.name)).join(', ') : (hi ? 'कहीं रोक नहीं' : 'nothing paused')}`));
       F.plan.cells.forEach(c => mp.append(_el('div', 'v-meta', `${c.state === 'paused' ? '⏸️' : c.state === 'watch' ? '…' : c.avg > 0 ? '▶️' : '⚠️'} ${t(c.name)}: ${c.avg != null ? sgn(c.avg) + rs(c.avg, 0) : '—'} ${hi ? 'प्रति सौदा' : 'a trade'} (${c.n}) · ${hi ? 'पुराने' : 'older'} ${c.old != null ? sgn(c.old) + rs(c.old, 0) : '—'} · ${hi ? 'नए' : 'newer'} ${c.new != null ? sgn(c.new) + rs(c.new, 0) : '—'}`)));
@@ -1219,6 +1206,10 @@ async function fetchLab() {
 })();
 
 // === INIT ===
+const _fetch = window.fetch.bind(window);
+window.fetch = async (...a) => { const r = await _fetch(...a); if (r.status === 401) location.href = '/login'; return r; };
+document.getElementById('more').addEventListener('toggle', drawCandles);
+renderSimple(); showLock();
 fetchLab();
 fetchVirtual();
 setInterval(fetchVirtual, VIRTUAL_POLL_MS);

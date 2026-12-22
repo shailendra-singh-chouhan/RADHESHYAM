@@ -476,7 +476,7 @@ def price_poller():
             shared_state["last_update"] = config.get_ist_now().isoformat()
             shared_state["data_source"] = "YAHOO_FINANCE"
 
-            # Virtual accounts (1000% plan): stop-loss / end-of-day square-off
+            # Virtual accounts : stop-loss / end-of-day square-off
             # (only on a fresh, dated price — never on an old or a previous day's one)
             if price_usable(nifty_ts):
                 virtual.on_price(_db_factory, shared_state["spot"], vix=shared_state.get("vix"))
@@ -520,7 +520,7 @@ def indicator_poller(db_session_factory=None):
                 signal = compute_real_signal(candles, spot)
                 shared_state["real_signal"] = signal
 
-                # Virtual accounts (1000% plan): act on this new engine check
+                # Virtual accounts : act on this new engine check
                 # (since 23 Dec 2026 they trade breakout.py; the 6-check signal above is still shown and logged)
                 now = config.get_ist_now()
                 ctx = breakout.today_context(now)

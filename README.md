@@ -285,3 +285,18 @@ The owner's rule: a losing indicator is not replaced. It is checked in every sit
 - **The day's filter is fixed before the day** and recording continues while paused, so a situation reopens by itself. Changes are rows in `filter_changes`.
 - **The five plan accounts** share one rule (`breakout.py`), judged by situation on two years of data (`research.by_situation`, refreshed every Friday): paused when the older and the newer part both lose in rupees and points and t <= -1. The replay lab applies the same pauses.
 - **First result (22 Dec 2026):** not enforced. Over the last 10 sessions the signals it would have stopped averaged +8.3 points, the ones let through +0.5: the weak spots of the first half of the month did not stay weak. The plan rule (258 trades, 709 days) had no situation that lost in both parts clearly enough.
+
+## Version 4 (22 Dec 2026, night): after a harsh review
+
+| Finding | Done |
+| --- | --- |
+| The page's big LONG/SHORT was a different engine from the one the accounts trade | One signal only. The 6-check engine is still recorded and shown as indicators under Details |
+| About 40 cards, no plain answer | First screen with three answers (`simple.py`, `renderSimple`): what the rule is doing, my money and what it can lose, how right the rule was. Everything else is under Details |
+| Anyone could press the server's buttons (`/docs`, open POSTs) | `auth.py`: password in `APP_PASSWORD` (Render > Environment, set by the owner). Without it the page is read-only. `/docs`, CORS and the manual trade endpoints are gone |
+| "1000% plan" | Name removed. 10,000 to 10 lakh is 100 times, about 1.9% a day for a year; no rule here has shown that |
+| The rule changed several times in two days | `virtual.FREEZE`: unchanged for 40 live decisions. `tests/test_rules.py` fails when a number changes |
+| Tests lived outside the project | `tests/`, run by GitHub on every push |
+
+**How to work here:** push to a branch, wait for the green `tests` run, then merge to `main` (live at once). `/health` and `/api/report` stay open for monitoring; the report holds no market prices.
+
+**Not for other people yet.** SEBI and NSE restrict the use of market prices in education and virtual-trading platforms; legal advice comes before any second user. Option prices are model estimates until a broker's data feed is connected.

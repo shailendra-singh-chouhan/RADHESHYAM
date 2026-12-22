@@ -1,5 +1,5 @@
 """
-GOAT PRO — Virtual accounts (आभासी खाते) for the "1000% Capital Growth Plan"
+GOAT PRO — Virtual accounts (आभासी खाते): one rule, five sizes of account
 
 Five virtual-money accounts, one per stage of the plan on the dashboard
 (₹10K, ₹25K, ₹60K, ₹1.5L, ₹4L). Each one trades the GOAT PRO engine's NIFTY
@@ -108,30 +108,25 @@ RULES = {
 # The rules that were live on 22 Dec 2026, for comparison in the replay lab.
 OLD_RULES = {"engine": "checks6", "reverse_min_confidence": 5, "no_chase_atr": 0.5, "breakeven_at_r": 1.0, "itm_steps": 0}
 
-PROFILES = [
-    {"key": "m1", "stage": "Month 1–2", "start": 10000, "target": 25000,
-     "plan": {"hi": "रोज़ 1% बढ़त · 1–2 सौदे", "en": "Daily 1% compounding · 1–2 trades"},
-     "not_simulated": {"hi": "", "en": ""}},
-    {"key": "m3", "stage": "Month 3–4", "start": 25000, "target": 60000,
-     "plan": {"hi": "पोज़िशन बड़ी · expiry scalping", "en": "Bigger size · expiry scalping"},
-     "not_simulated": {"hi": "", "en": ""}},
-    {"key": "m5", "stage": "Month 5–6", "start": 60000, "target": 150000,
-     "plan": {"hi": "कई बाज़ार · Smart Money", "en": "Multi-market · Smart Money follow"},
-     "not_simulated": {"hi": "कई बाज़ार / Smart Money अभी शामिल नहीं (केवल NIFTY)", "en": "multi-market / Smart Money not simulated (NIFTY only)"}},
-    {"key": "m7", "stage": "Month 7–9", "start": 150000, "target": 400000,
-     "plan": {"hi": "2–3 लॉट · कमोडिटी", "en": "2–3 lots · add commodity"},
-     "not_simulated": {"hi": "कमोडिटी अभी शामिल नहीं", "en": "commodity not simulated yet"}},
-    {"key": "m10", "stage": "Month 10–12", "start": 400000, "target": 1000000,
-     "plan": {"hi": "पूरा GOAT मोड", "en": "Full GOAT mode"},
-     "not_simulated": {"hi": "", "en": ""}},
-]
+# Five sizes of account, to see how the same rule treats each. (Until 22 Dec 2026 they were called months of a
+# "1000% plan"; 10,000 to 10 lakh is 100 times, about 1.9% every single day for a year. No rule here has shown that.)
+PROFILES = [{"key": k, "stage": label, "start": start} for k, label, start in (
+    ("m1", "₹10K", 10000), ("m3", "₹25K", 25000), ("m5", "₹60K", 60000), ("m7", "₹1.5L", 150000), ("m10", "₹4L", 400000))]
 PROFILE = {p["key"]: p for p in PROFILES}
 
 MODEL = "v6-breakout60"
+# The trading rule is not touched until it has this many live decisions; otherwise there is never a
+# record of any one rule. tests/test_rules.py fails if RULES or breakout.py's numbers change.
+FREEZE = {"since": "2026-12-23", "decisions": 40}
 # बदलाव की डायरी: every change, newest day first, dated by the day it was made. Shown on the dashboard.
 # Add to today's entry (or a new one on top) with every change; never delete old entries.
 CHANGES = [
     {"date": "2026-12-22", "items": [
+        {"hi": "नई सरल पहली स्क्रीन: नियम अभी क्या कर रहा है, मेरा पैसा, नियम कितना सही; बाक़ी सब विस्तार में", "en": "New simple first screen: what the rule is doing, my money, how right the rule was; the rest under Details"},
+        {"hi": "एक ही संकेत: पुराना बड़ा LONG/SHORT हटाया, क्योंकि खाते उस पर नहीं चलते", "en": "One signal only: the old big LONG/SHORT is gone, the accounts do not trade it"},
+        {"hi": "ताला (लॉगिन) जोड़ा; हाथ वाले पुराने सौदे के खुले बटन हटाए", "en": "Login lock added; the open manual-trade endpoints removed"},
+        {"hi": "1000% नाम हटाया: ₹10K से ₹10L 100 गुना है, और कोई नियम यह साबित नहीं कर पाया", "en": "The 1000% name is gone: 10K to 10 lakh is 100 times, and no rule has shown that"},
+        {"hi": "सौदे का नियम 40 लाइव फ़ैसलों तक नहीं बदलेगा; कोड की जाँचें प्रोजेक्ट में जोड़ीं", "en": "The trading rule stays unchanged for 40 live decisions; the code's tests are now in the project"},
         {"hi": "नया संकेत: पहले घंटे (9:15–10:15) की रेंज टूटे और बड़ा रुझान भी उसी ओर हो, तभी सौदा; दिन में ज़्यादा से ज़्यादा एक। 709 दिन की परख में सबसे टिकाऊ, पर अभी पक्का नहीं",
          "en": "New signal: a trade only when the first hour's range (9:15–10:15) breaks in the direction of the daily trend, one a day at most. The steadiest over 709 days, but not proven"},
         {"hi": "स्टॉप अब रोज़ की औसत चाल का चौथाई, ट्रेलिंग नहीं, 3:15 तक रखना", "en": "Stop is a quarter of the average daily range, no trailing, held to 15:15"},
@@ -628,7 +623,18 @@ def _previous_run(db):
     return {"label": {"hi": "पहला प्रयोग (21 दिसं, 11:30 तक)", "en": "Run 1 (21 Dec, until 11:30)"}, "accounts": out}
 
 
+def _next_session(now):
+    d = now.date()
+    if config.is_trading_day(d) and now.time() < dt.time(9, 15):
+        return d
+    d += dt.timedelta(days=1)
+    while not config.is_trading_day(d):
+        d += dt.timedelta(days=1)
+    return d
+
+
 def summary(db, spot: float = 0, vix=None, now=None):
+    import simple
     now = now or config.get_ist_now()
     ensure_accounts(db)
     today = now.date()
@@ -676,15 +682,13 @@ def summary(db, spot: float = 0, vix=None, now=None):
             est = ({"lots": plan["lots"], "premium": plan["premium"], "risk_rs": plan["risk_rs"], "risk_pct": plan["risk_pct"],
                     "need": plan["need"], "itm": plan["itm"], "add_rs": add}
                    if plan else {"lots": 0, "why": NOTES.get(why)})
-        span = p["target"] - p["start"]
         stop = a.day_stop if a.day == today else None
         out.append({
-            "key": p["key"], "stage": p["stage"], "plan": p["plan"], "not_simulated": p["not_simulated"],
-            "start": p["start"], "target": p["target"], "equity": round(a.equity, 2),
+            "key": p["key"], "stage": p["stage"], "start": p["start"], "equity": round(a.equity, 2),
             "refills": n_add, "refilled_rs": round(added, 2), "invested_rs": round(p["start"] + added, 2),
             "profit_rs": round(a.equity - added - p["start"], 2),              # money added is never profit
             "return_pct": round((a.equity - added - p["start"]) / (p["start"] + added) * 100, 2),   # on all own money put in
-            "progress_pct": round(max(0.0, min(100.0, (a.equity - added - p["start"]) / span * 100)), 1) if span else 0,
+            "best_rs": round(max((t.pnl_rs or 0 for t in closed), default=0), 2),      # the page shows the result without it
             "trades": len(closed), "wins": wins,
             "win_rate": round(wins / len(closed) * 100, 1) if closed else None,
             "today_pnl_rs": round(sum(t.pnl_rs or 0 for t in today_closed), 2),
@@ -704,6 +708,6 @@ def summary(db, spot: float = 0, vix=None, now=None):
                "entry_time": _fmt_ts(t.entry_ts)} for t in trades[:12]]
     return {"enabled": ENABLED, "model": MODEL, "run": 2, "previous_run": _previous_run(db),
             "rules": RULES, "changes": CHANGES, "lot_size": NIFTY_LOT_SIZE,
-            "market": {"spot": spot or None, "vix": vix, "atr": atr, "expiry": next_expiry(now).isoformat(), "status": _last.get("status"), "phase": config.market_phase(now)},
-            "accounts": out, "recent": recent, "disclaimer": DISCLAIMER,
+            "market": {"spot": spot or None, "vix": vix, "atr": atr, "expiry": next_expiry(now).isoformat(), "status": _last.get("status"), "phase": config.market_phase(now), "next_session": _next_session(now).isoformat()},
+            "proof": simple.proof(db), "accounts": out, "recent": recent, "disclaimer": DISCLAIMER,
             "as_of": now.isoformat(timespec="seconds")}
