@@ -215,3 +215,16 @@ Limits: option prices are Black-Scholes estimates; one price path per minute sta
 **Deep replay** — `POST /api/lab/deep/run` (outside market hours, by hand), read with `GET /api/lab/deep`. About a month of 1-minute data in one continuous run (balances and open trades go on to the next day, the next open's gap included), three engine timings, four rule sets. A candidate passes only if it is better in all three timings, no account is worse by more than 1% of its start, and it is still not worse without its best week. These conditions were fixed before the first run.
 
 **Overnight carry** — `RULES["carry"]`, **False**. When on: only a trade at least +1R in profit at 15:15, only accounts that started with ₹60K or more, 3 nights at most, never into its expiry day.
+
+**First deep replay (25 Nov – 22 Dec 2026, 20 sessions, average of three timings) — nothing passed, no trading rule was changed:**
+
+| Rule set | ₹10K | ₹25K | ₹60K | ₹1.5L | ₹4L |
+| --- | --- | --- | --- | --- | --- |
+| Live rules | −₹7,716 | −₹6,279 | −₹7,067 | −₹7,471 | −₹12,520 |
+| Winners held overnight (₹60K and up) | same | same | −₹9,985 | −₹10,389 | −₹20,640 |
+| Any trade in profit held overnight | same | −₹11,437 | −₹11,367 | −₹11,771 | −₹23,275 |
+| Cheaper OTM strike when cash is short | −₹9,808 | −₹7,079 | same | same | same |
+
+- Overnight carry: in one timing the held trade won (+₹7,106 per lot), in one it lost (−₹7,745), in one nothing qualified. The overnight gap averaged 70 NIFTY points (largest 159) and no stop works during it. `carry` stays False.
+- `otm_steps: 3` is rejected too: the ₹10K account traded more and lost more.
+- The live rules themselves lost in all five accounts in all three timings. Signals were right 51–53% of the time after 30 minutes, too little to pay for option decay and costs. The next work is the signal, not the exits.
