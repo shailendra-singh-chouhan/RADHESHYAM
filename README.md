@@ -228,3 +228,22 @@ Limits: option prices are Black-Scholes estimates; one price path per minute sta
 - Overnight carry: in one timing the held trade won (+₹7,106 per lot), in one it lost (−₹7,745), in one nothing qualified. The overnight gap averaged 70 NIFTY points (largest 159) and no stop works during it. `carry` stays False.
 - `otm_steps: 3` is rejected too: the ₹10K account traded more and lost more.
 - The live rules themselves lost in all five accounts in all three timings. Signals were right 51–53% of the time after 30 minutes, too little to pay for option decay and costs. The next work is the signal, not the exits.
+
+## 23 Dec 2026 — journal, real option prices, new signal
+
+**Data is never reset.** Balances, open and closed trades and their reasons carry on through every rule change; run 1 (21 Dec until 11:30) also stays readable. A new rule must not create new account tables. Each note says which rule set (`virtual.MODEL`) took the trade.
+
+**Trade journal** (`journal.py`, table `virtual_trade_notes`, `GET /api/virtual/journal`, 📖 on the dashboard): what the engine saw at entry (each check, the values) and why the trade ended. Written together with the trade; the 9 decisions of 21–22 Dec were rebuilt from 1-minute candles and the signal log (`rebuilt: true`). On 21 Dec the engine's own words say "ORB breakdown confirmed" while the rebuilt check says no: that is the old ORB bug.
+
+**Option prices** (`virtual._years_to`, `IV_FACTOR`): time is counted in trading days, and weekly volatility is 0.90 × India VIX. Checked against published closing ATM straddles for the 22 Dec expiry: 293.75 / 216 / 153.75 real, 286 / 221 / 158 model. The old calendar clock priced an expiry-day ATM option at 11:15 at less than half (22 Dec 11:15: 22.5 instead of about 49), so expiry-day profits before 23 Dec are overstated (the +₹5,880 per lot would have been about +₹4,350). Past trades were not rewritten.
+
+**Signal research** (`research.py`, `POST /api/lab/research/run`): 252 combinations on 709 days of hourly bars and 360 on 44 days of 5-minute bars, older 60% to choose, newer 40% to check. On random prices the test passes nothing, as it should. **No idea reached the pass mark.** The most consistent was the first-hour breakout with the daily trend, stop a quarter of the average daily range, 200 points in the money: +₹522 a trade in the older part (t 1.34), +₹444 in the newer (t 1.02), 252 trades, largest fall about ₹34,000 for one lot.
+
+**Old against new rules, 20 sessions (25 Nov – 22 Dec), realistic prices, average of three timings:**
+
+| Rule set | Trades | ₹10K | ₹25K | ₹60K | ₹1.5L | ₹4L |
+| --- | --- | --- | --- | --- | --- | --- |
+| Previous 6-check engine | 65 | −₹8,551 | −₹16,991 | −₹18,365 | −₹18,365 | −₹34,986 |
+| First-hour breakout (`breakout.py`) | 9 | −₹6,459 | −₹14,546 | −₹16,519 | −₹16,519 | −₹16,519 |
+
+The new rule lost less in every account and every timing, but it lost too, and without its best week it was not better, so the formal verdict is "not passed". It is live for the virtual accounts because the previous rules did worse, not because it is proven. One lot is too big for the ₹10K and ₹25K accounts: the largest fall seen for one lot is more than either holds. The daily replay lab now compares the live rule with the previous ones (`virtual.OLD_RULES`).
