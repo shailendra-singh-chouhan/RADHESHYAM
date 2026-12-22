@@ -1098,14 +1098,14 @@ let _lab = null;
 let _labTimer = null;
 const LAB_TXT = {
   en: { title: 'Replay Lab · last 5 days', run: '▶ Run replay', running: '⏳ Running…',
-        about: c => `Each past day is replayed minute by minute through the same engine and virtual-account code the server runs live — once with the live rules, once with: ${c.about ? c.about.en : '--'}. A rule goes live only if it does better here over several days.`,
+        about: () => 'The last 5 days replayed minute by minute with the live rule, on the same code the server runs. A better signal is searched every Friday on about two years of data.',
         none: 'No replay yet — it runs by itself every weekday after 15:55, or press ▶ outside market hours.',
         date: 'Day', nifty: 'NIFTY', right: 'Signals right', total: 'Total', live: 'live', alt: 'new', prev: 'previous',
         status: s => s.running ? `⏳ Running since ${s.started_at ? s.started_at.slice(11, 16) : '--'} · ${s.step || ''}` : (s.error ? `⚠️ Last run failed: ${s.error}` : (s.can_run ? '' : '⛔ No replay during market hours (9:00–15:35).')),
         when: r => `Last replay: ${r.created_at ? r.created_at.slice(0, 16).replace('T', ' ') : '--'} (${r.trigger === 'auto' ? 'daily' : 'by hand'}, ${r.elapsed_s}s)`,
         err: '⚠️ Replay lab could not be loaded yet.' },
   hi: { title: 'परख-प्रयोगशाला · पिछले 5 दिन', run: '▶ परख चलाओ', running: '⏳ चल रही है…',
-        about: c => `पिछला हर दिन मिनट-दर-मिनट उसी engine और आभासी-खाता कोड से दोबारा चलता है जो सर्वर पर लाइव है — एक बार अभी के नियमों से, एक बार इनसे: ${c.about ? c.about.hi : '--'}। कोई नियम तभी लाइव होगा जब यहाँ कई दिनों में बेहतर निकले।`,
+        about: () => 'पिछले 5 दिन मिनट-दर-मिनट अभी के नियम से दोबारा चलाए जाते हैं, उसी कोड पर जो सर्वर पर लाइव है। बेहतर संकेत की खोज हर शुक्रवार करीब 2 साल के डेटा पर अपने-आप होती है।',
         none: 'अभी कोई परख नहीं — यह हर कार्य-दिवस 15:55 के बाद अपने-आप चलती है, या बाज़ार-समय के बाहर ▶ दबाएँ।',
         date: 'दिन', nifty: 'NIFTY', right: 'संकेत सही', total: 'कुल', live: 'अभी', alt: 'नए', prev: 'पिछले',
         status: s => s.running ? `⏳ ${s.started_at ? s.started_at.slice(11, 16) : '--'} से चल रही है · ${s.step || ''}` : (s.error ? `⚠️ पिछली परख रुकी: ${s.error}` : (s.can_run ? '' : '⛔ बाज़ार-समय (9:00–15:35) में परख नहीं चलती।')),
@@ -1131,15 +1131,18 @@ function renderLab() {
     if (table) table.replaceChildren();
     return;
   }
-  const alt = (r.variants || [])[1] || {};
-  const altName = alt.role === 'previous' ? T.prev : T.alt;
+  const alt = x.candidate ? ((r.variants || [])[1] || null) : null;   // a second column only while a candidate is tested
+  const altName = T.alt;
   setText('labTag', (r.days || []).length + (L === 'hi' ? ' दिन' : ' days'));
-  setText('labVerdict', (r.verdict && (r.verdict[L] || r.verdict.en)) || '');
+  const q = x.search;
+  setText('labVerdict', q ? (L === 'hi'
+    ? `🔎 बेहतर संकेत की खोज (${q.date}): ${q.days} दिन, ${q.tried} तरीक़े — ` + (q.passed.length ? `✅ ${q.passed.length} पास` : 'अभी कोई पक्का नहीं')
+    : `🔎 Search for a better signal (${q.date}): ${q.days} days, ${q.tried} ways — ` + (q.passed.length ? `✅ ${q.passed.length} passed` : 'none proven yet')) : '');
   setText('labNotes', T.when(r) + ' · ' + ((r.notes && (r.notes[L] || r.notes.en)) || ''));
   if (table) {
     table.replaceChildren();
     const head = document.createElement('tr');
-    [T.date, T.nifty, T.right, `₹10K ${T.live}`, `₹10K ${altName}`, `₹4L ${T.live}`, `₹4L ${altName}`].forEach(h => head.append(_el('th', null, h)));
+    [T.date, T.nifty, ...(alt ? [`₹10K ${T.live}`, `₹10K ${altName}`, `₹4L ${T.live}`, `₹4L ${altName}`] : ['₹10K', '₹60K', '₹4L'])].forEach(h => head.append(_el('th', null, h)));
     table.append(head);
     const money = v => (v > 0 ? '+' : '') + rs(v, 0);
     const cell = v => _el('td', v > 0 ? 'up' : (v < 0 ? 'down' : ''), money(v));
@@ -1148,17 +1151,15 @@ function renderLab() {
       tr.append(_el('td', null, d.date.slice(5)));
       const ch = d.nifty ? d.nifty.change : null;
       tr.append(_el('td', ch > 0 ? 'up' : (ch < 0 ? 'down' : ''), ch != null ? (ch > 0 ? '+' : '') + fmt.n(ch, 0) : '--'));
-      const rc = d.report || {};
-      tr.append(_el('td', null, rc.n ? `${rc.pct}% (${rc.right}/${rc.n})` : '--'));
-      const a = d.variants.live.accounts, b = d.variants[alt.key || 'alt'].accounts;
-      tr.append(cell(a.m1.pnl), cell(b.m1.pnl), cell(a.m10.pnl), cell(b.m10.pnl));
+      const a = d.variants.live.accounts, b = alt && d.variants[alt.key].accounts;
+      tr.append(...(alt ? [a.m1, b.m1, a.m10, b.m10] : [a.m1, a.m5, a.m10]).map(z => cell(z.pnl)));
       table.append(tr);
     });
     const tot = document.createElement('tr');
     tot.className = 'lab-total';
-    tot.append(_el('td', null, T.total), _el('td', null, ''), _el('td', null, ''));
-    const tl = r.totals.live, ta = r.totals[alt.key || 'alt'];
-    tot.append(cell(tl.m1), cell(ta.m1), cell(tl.m10), cell(ta.m10));
+    tot.append(_el('td', null, T.total), _el('td', null, ''));
+    const tl = r.totals.live, ta = alt && r.totals[alt.key];
+    tot.append(...(alt ? [tl.m1, ta.m1, tl.m10, ta.m10] : [tl.m1, tl.m5, tl.m10]).map(cell));
     table.append(tot);
   }
 }

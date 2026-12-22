@@ -247,3 +247,5 @@ Limits: option prices are Black-Scholes estimates; one price path per minute sta
 | First-hour breakout (`breakout.py`) | 9 | −₹6,459 | −₹14,546 | −₹16,519 | −₹16,519 | −₹16,519 |
 
 The new rule lost less in every account and every timing, but it lost too, and without its best week it was not better, so the formal verdict is "not passed". It is live for the virtual accounts because the previous rules did worse, not because it is proven. One lot is too big for the ₹10K and ₹25K accounts: the largest fall seen for one lot is more than either holds. The daily replay lab now compares the live rule with the previous ones (`virtual.OLD_RULES`).
+
+**From 22 Dec 2026, evening:** the lab no longer replays the previous rules (`replay.ALT = None`); our own live record is only two days (21–22 Dec, 9 decisions), too short to compare anything. The daily lab shows the live rule alone, and `research.py` runs by itself every Friday after 16:03 to look for a better signal. It only reports; nothing goes live by itself.

@@ -56,25 +56,17 @@ KEEP_RUNS = 30
 OPEN_SEC = (9 * 60 + 15) * 60
 CLOSE_SEC = (15 * 60 + 30) * 60
 
-# The rule set compared with the live one. role "candidate": not live yet, adopted only
-# if it does better here; role "previous": the rules that were live before the last change.
-# 22 Dec 2026: the first candidate (entry 5/6, 20-min cool-down, no chasing) passed over
-# 15–21 Dec and went live; the next candidate is the cheaper strike for small accounts —
-# on 16 and 17 Dec the ₹10K account could not pay for even 1 ATM lot (premium × 65).
-ALT = {
-    "key": "alt",
-    "role": "previous",
-    "label": {"hi": "पुराने नियम (22 दिसं तक)", "en": "Previous rules (until 22 Dec)"},
-    "rules": virtual.OLD_RULES,
-    "about": {"hi": "22 दिसंबर तक वाला 6-जाँच इंजन, जो दिन में कई सौदे लेता था",
-              "en": "the 6-check engine used until 22 December, with several trades a day"},
-}
+# A second rule set to replay beside the live one, or None. None since 22 Dec 2026: the lab only
+# shows how the live rule would have done; better ideas are looked for by research.py on two years
+# of data. To test a candidate, put {"key": "alt", "role": "candidate", "label", "rules", "about"} here.
+ALT = None
 LIVE = {"key": "live", "role": "live", "label": {"hi": "अभी के नियम", "en": "Live rules"}, "rules": {}, "about": None}
 
 _state = {"running": False, "trigger": None, "started_at": None, "started_ts": 0.0, "step": None,
           "error": None, "finished_at": None}
 _state_lock = threading.Lock()
 _last_auto_day = None
+_last_search_day = None
 
 
 # ─── Data ───────────────────────────────────────────────────────────
@@ -235,7 +227,8 @@ def run_lab(days, live=LIVE, alt=ALT, progress=None):
     """Replay `days` ([(date, candles, vix)]) with the live and the other rule set."""
     t0 = time.time()
     out_days = []
-    totals = {live["key"]: {p["key"]: 0.0 for p in virtual.PROFILES}, alt["key"]: {p["key"]: 0.0 for p in virtual.PROFILES}}
+    both = [v for v in (live, alt) if v]
+    totals = {v["key"]: {p["key"]: 0.0 for p in virtual.PROFILES} for v in both}
     for n, (day, candles, vix) in enumerate(days, 1):
         if progress:
             progress(f"{day.isoformat()} ({n}/{len(days)})")
@@ -245,7 +238,7 @@ def run_lab(days, live=LIVE, alt=ALT, progress=None):
                          "change": round(candles[-1][4] - candles[0][1], 2),
                          "high": round(max(c[2] for c in candles), 2), "low": round(min(c[3] for c in candles), 2)},
                "report": report_card(candles, checks), "variants": {}}
-        for v in (live, alt):
+        for v in both:
             res = virtual_day(day, candles, breakout_checks(day, candles) if _uses_breakout(v["rules"]) else checks, vix, v["rules"])
             row["variants"][v["key"]] = res
             for k, a in res["accounts"].items():
@@ -255,10 +248,10 @@ def run_lab(days, live=LIVE, alt=ALT, progress=None):
         "version": 1,
         "created_at": config.get_ist_now().isoformat(timespec="seconds"),
         "phase": PHASE,
-        "variants": [{k: v[k] for k in ("key", "role", "label", "rules", "about")} for v in (live, alt)],
+        "variants": [{k: v[k] for k in ("key", "role", "label", "rules", "about")} for v in both],
         "days": out_days,
         "totals": totals,
-        "verdict": verdict(out_days, totals, live, alt),
+        "verdict": verdict(out_days, totals, live, alt) if alt else None,
         "elapsed_s": round(time.time() - t0, 1),
         "notes": {
             "hi": "हर दिन नए बैलेंस से · ऑप्शन भाव अनुमानित (Black-Scholes + उस दिन का VIX) · वही कोड जो सर्वर पर लाइव चलता है · सलाह नहीं, परख",
@@ -313,7 +306,7 @@ MESSAGES = {
 }
 
 
-def start(db_session_factory, trigger="manual"):
+def start(db_session_factory, trigger="manual", scheduled=False):
     """Start a lab run in its own thread. Returns (started, reason)."""
     now = config.get_ist_now()
     with _state_lock:
@@ -321,7 +314,7 @@ def start(db_session_factory, trigger="manual"):
             return False, "running"
         if _quiet(now):
             return False, "market"
-        if trigger in ("manual", "deep", "research") and time.time() - _state["started_ts"] < MIN_GAP_S:
+        if not scheduled and trigger in ("manual", "deep", "research") and time.time() - _state["started_ts"] < MIN_GAP_S:
             return False, "recent"
         _state.update(running=True, trigger=trigger, started_at=now.isoformat(timespec="seconds"),
                       started_ts=time.time(), step="data", error=None)
@@ -368,10 +361,16 @@ def _run(db_session_factory, trigger):
 def maybe_run_daily(db_session_factory):
     """Called every indicator cycle: once a weekday after 15:55 IST, unless a run from
     after today's close is already stored (the server may have restarted)."""
-    global _last_auto_day
+    global _last_auto_day, _last_search_day
     if not db_session_factory:
         return
     now = config.get_ist_now()
+    # Friday after 16:03: search two years of data again for a better signal (about 15 s).
+    # It only reports; no rule goes live by itself.
+    if now.weekday() == 4 and _last_search_day != now.date() and (now.hour, now.minute) >= (16, 3) and not _state["running"]:
+        _last_search_day = now.date()
+        start(db_session_factory, "research", scheduled=True)
+        return
     if now.weekday() >= 5 or _last_auto_day == now.date() or (now.hour, now.minute) < AUTO_AFTER:
         return
     _last_auto_day = now.date()
@@ -392,9 +391,8 @@ def maybe_run_daily(db_session_factory):
 
 
 # ─── Deep replay: a month, continuous, several candidates ───────────
-DEEP_VARIANTS = [     # the first one is the baseline the others are judged against
-    {"key": "live", "rules": virtual.OLD_RULES, "label": {"hi": "पुराने नियम (22 दिसं तक)", "en": "Previous rules (until 22 Dec)"}},
-    {"key": "breakout", "rules": {}, "label": {"hi": "पहले घंटे की रेंज + रुझान", "en": "First-hour breakout with the trend"}},
+DEEP_VARIANTS = [     # the first one is the live rule; add candidates after it
+    {"key": "live", "rules": {}, "label": {"hi": "अभी के नियम", "en": "Live rules"}},
 ]
 DEEP_MIN_DAYS = 10
 
@@ -578,6 +576,17 @@ def _runs(db, deep=False):
     return db.query(LabRun).filter(other if deep == "research" else mark if deep else ~mark & ~other)
 
 
+def _search_summary(db):
+    """The weekly search for a better signal, in numbers for the page."""
+    row = _runs(db, "research").order_by(LabRun.id.desc()).first()
+    if not row:
+        return None
+    r = json.loads(row.payload)
+    h, f = r.get("hourly") or {}, r.get("five_min") or {}
+    return {"date": r["created_at"][:10], "days": h.get("days"), "tried": (h.get("tried") or 0) + (f.get("tried") or 0),
+            "passed": [c["idea"] for c in (h.get("passed") or []) + (f.get("passed") or [])]}
+
+
 def latest(db):
     """Newest stored lab result plus what the lab is doing now."""
     status = {k: _state[k] for k in ("running", "trigger", "started_at", "step", "error", "finished_at")}
@@ -590,4 +599,5 @@ def latest(db):
         except Exception:
             result = None
     return {"status": status, "result": result,
-            "candidate": {k: ALT[k] for k in ("key", "role", "label", "rules", "about")}}
+            "candidate": {k: ALT[k] for k in ("key", "role", "label", "rules", "about")} if ALT else None,
+            "search": _search_summary(db)}
