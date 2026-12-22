@@ -950,7 +950,7 @@ const VIRTUAL_POLL_MS = 60000;
 let _virtual = null;
 const V_TXT = {
   en: { title: 'Virtual Accounts · 1000% Plan', tag: 'VIRTUAL ₹',
-        rules: r => `NIFTY weekly ATM option buy (LONG → CE, SHORT → PE) · price: Black-Scholes + India VIX (estimate) · stop ${r.sl_atr_mult}×ATR(${r.atr_minutes}-min) on NIFTY (no cap), breakeven at +${r.breakeven_at_r}R, then ATR trailing · no fixed target · aim ${r.risk_pct}% risk, at least 1 lot · opposite signal closes only at ${r.reverse_min_confidence}/6 · ${r.cooldown_min}-min cool-down after each exit · no trade cap, no daily loss stop · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · entries at ${r.min_confidence}/6 or more, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, none within ${r.no_chase_atr}×ATR of the day's low (SHORT) / high (LONG)` : ''}, square-off ${r.square_off} · expiry day (Tue): entries till ${r.expiry_entry_until}, out by ${r.expiry_exit}`,
+        rules: r => r.engine === 'breakout60' ? `One trade a day at most: the first hour's range (9:15–10:15) must break at a full hour (11:15–14:15) in the direction of the daily trend · NIFTY weekly option buy, up to ${r.itm_steps * 50} points in the money when the balance allows · stop a quarter of the average daily range, no trailing, held to ${r.square_off} (expiry day ${r.expiry_exit}) · aim ${r.risk_pct}% risk, at least 1 lot · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · prices estimated, matched to real ones` : `NIFTY weekly ATM option buy (LONG → CE, SHORT → PE) · price: Black-Scholes + India VIX (estimate) · stop ${r.sl_atr_mult}×ATR(${r.atr_minutes}-min) on NIFTY (no cap), breakeven at +${r.breakeven_at_r}R, then ATR trailing · no fixed target · aim ${r.risk_pct}% risk, at least 1 lot · opposite signal closes only at ${r.reverse_min_confidence}/6 · ${r.cooldown_min}-min cool-down after each exit · no trade cap, no daily loss stop · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · entries at ${r.min_confidence}/6 or more, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, none within ${r.no_chase_atr}×ATR of the day's low (SHORT) / high (LONG)` : ''}, square-off ${r.square_off} · expiry day (Tue): entries till ${r.expiry_entry_until}, out by ${r.expiry_exit}`,
         market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' pts' : '--'} · expiry ${m.expiry || '--'}`,
         trades: 'Trades', win: 'Win', today: 'Today', losses: 'losses', dd: 'Max DD', next: 'Next trade', lot: 'lot',
         prem: 'premium', risk: 'risk', bigRisk: p => `⚠️ 1 lot = ${p}% risk (more than 1%) — small balance`,
@@ -959,7 +959,7 @@ const V_TXT = {
         recent: '📒 Recent virtual trades', none: 'No virtual trades yet — they start by themselves when the engine gives a LONG/SHORT signal in market hours.',
         off: 'Virtual trading is switched off on the server.', err: '⚠️ Virtual accounts could not be loaded yet.' },
   hi: { title: 'आभासी खाते · 1000% योजना', tag: 'आभासी ₹',
-        rules: r => `NIFTY साप्ताहिक ATM ऑप्शन ख़रीद (LONG → CE, SHORT → PE) · भाव: Black-Scholes + India VIX (अनुमान) · स्टॉप NIFTY पर ${r.sl_atr_mult}×ATR (${r.atr_minutes} मिनट, कोई ऊपरी सीमा नहीं), +${r.breakeven_at_r}R पर ब्रेकइवन, फिर ATR ट्रेलिंग · तय लक्ष्य नहीं · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · उल्टा संकेत ${r.reverse_min_confidence}/6 होने पर ही सौदा बंद · हर निकास के बाद ${r.cooldown_min} मिनट ठहराव · सौदों की गिनती या रोज़ की हानि पर कोई रोक नहीं · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · प्रवेश ${r.min_confidence}/6 या ज़्यादा पर, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, दिन के निचले छोर (SHORT) / ऊँचे छोर (LONG) से ${r.no_chase_atr}×ATR के भीतर नहीं` : ''}, ${r.square_off} पर सब बंद · एक्सपायरी दिन (मंगल): प्रवेश ${r.expiry_entry_until} तक, ${r.expiry_exit} पर बाहर`,
+        rules: r => r.engine === 'breakout60' ? `दिन में ज़्यादा से ज़्यादा एक सौदा: पहले घंटे (9:15–10:15) की रेंज किसी पूरे घंटे (11:15–14:15) पर टूटे और बड़ा रुझान भी उसी ओर हो · NIFTY साप्ताहिक ऑप्शन ख़रीद, बैलेंस हो तो ${r.itm_steps * 50} अंक तक ITM · स्टॉप रोज़ की औसत चाल का चौथाई, ट्रेलिंग नहीं, ${r.square_off} तक रखना (एक्सपायरी दिन ${r.expiry_exit}) · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · भाव अनुमानित, असली भाव से मिलाए हुए` : `NIFTY साप्ताहिक ATM ऑप्शन ख़रीद (LONG → CE, SHORT → PE) · भाव: Black-Scholes + India VIX (अनुमान) · स्टॉप NIFTY पर ${r.sl_atr_mult}×ATR (${r.atr_minutes} मिनट, कोई ऊपरी सीमा नहीं), +${r.breakeven_at_r}R पर ब्रेकइवन, फिर ATR ट्रेलिंग · तय लक्ष्य नहीं · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · उल्टा संकेत ${r.reverse_min_confidence}/6 होने पर ही सौदा बंद · हर निकास के बाद ${r.cooldown_min} मिनट ठहराव · सौदों की गिनती या रोज़ की हानि पर कोई रोक नहीं · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · प्रवेश ${r.min_confidence}/6 या ज़्यादा पर, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, दिन के निचले छोर (SHORT) / ऊँचे छोर (LONG) से ${r.no_chase_atr}×ATR के भीतर नहीं` : ''}, ${r.square_off} पर सब बंद · एक्सपायरी दिन (मंगल): प्रवेश ${r.expiry_entry_until} तक, ${r.expiry_exit} पर बाहर`,
         market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' अंक' : '--'} · एक्सपायरी ${m.expiry || '--'}`,
         trades: 'सौदे', win: 'जीत', today: 'आज', losses: 'हार', dd: 'अधिकतम गिरावट', next: 'अगला सौदा', lot: 'लॉट',
         prem: 'प्रीमियम', risk: 'जोखिम', bigRisk: p => `⚠️ 1 लॉट = ${p}% जोखिम (1% से ज़्यादा) — बैलेंस छोटा है`,
@@ -985,7 +985,7 @@ function renderVirtual() {
   const v = _virtual;
   if (!v) return;
   setText('vRules', v.enabled ? T.rules(v.rules) : T.off);
-  setText('vMarket', v.market ? '📡 ' + T.market(v.market) : '');
+  setText('vMarket', v.market ? '📡 ' + T.market(v.market) + (v.market.status ? ' · 🎯 ' + (v.market.status[L] || v.market.status.en) : '') : '');
   const ch = (v.changes || [])[0];
   setText('vChanges', ch ? `📝 ${L === 'hi' ? 'नियम बदले' : 'Rules changed'} ${ch.date}: ${ch[L] || ch.en}` : '');
   const list = document.getElementById('vList');
@@ -1060,9 +1060,10 @@ function renderJournal() {
     d.append(sum);
     const w = g.why;
     if (w) {
-      d.append(_el('div', 'v-meta', (hi ? `क्यों लिया: ${w.confidence}/6 जाँच सहमत` : `Why taken: ${w.confidence}/6 checks agreed`) + (w.rebuilt ? (hi ? ' · (उस दिन के भाव से दोबारा निकाला)' : ' · (rebuilt from that day’s prices)') : '')));
+      d.append(_el('div', 'v-meta', (w.values && w.values.range_high ? (hi ? 'क्यों लिया:' : 'Why taken:') : (hi ? `क्यों लिया: ${w.confidence}/6 जाँच सहमत` : `Why taken: ${w.confidence}/6 checks agreed`)) + (w.rebuilt ? (hi ? ' · (उस दिन के भाव से दोबारा निकाला)' : ' · (rebuilt from that day’s prices)') : '')));
       w.checks.forEach(c => d.append(_el('div', 'v-meta', (c.ok ? '✅ ' : '❌ ') + (hi ? c.hi : c.en))));
       const v = w.values || {};
+      if (v.range_high) d.append(_el('div', 'v-meta', `NIFTY ${fmt.n(g.entry_index, 0)} · ${hi ? 'रेंज' : 'range'} ${fmt.n(v.range_low, 0)}–${fmt.n(v.range_high, 0)} · ${hi ? '20 दिन का औसत' : '20-day average'} ${fmt.n(v.ema20_day, 0)}`));
       if (v.vwap) d.append(_el('div', 'v-meta', `NIFTY ${fmt.n(g.entry_index, 0)} · VWAP ${fmt.n(v.vwap, 0)} · RSI ${v.rsi} · EMA ${fmt.n(v.ema9, 0)}/${fmt.n(v.ema21, 0)}`));
     } else d.append(_el('div', 'v-meta', hi ? 'कारण अभी दर्ज नहीं' : 'reason not recorded yet'));
     const r0 = g.results.find(r => r.reason);

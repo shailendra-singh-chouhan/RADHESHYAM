@@ -76,14 +76,16 @@ RULES = {
     "sl_min_pts": 10.0,
     "sl_max_pts": None,         # no cap — the ATR decides
     "atr_skip_open_bar": True,
-    "breakeven_at_r": 1.0,
+    "breakeven_at_r": None,     # no trailing: hold to the square-off (1.0 until 22 Dec)
     "trail_atr_mult": 1.5,
     "max_losses_per_day": None, # no daily loss stop
+    "engine": "breakout60",     # 23 Dec 2026: breakout.py (was "checks6", the 6-check minute engine)
     "min_confidence": 5,        # 22 Dec 2026 (was 4 = MIN_SIGNAL_CONFIDENCE): passed the 5-day replay
-    "reverse_min_confidence": 5,
+    "reverse_min_confidence": 7,   # 7 = never close on an opposite signal (one signal a day now)
     "cooldown_min": 20,         # 22 Dec 2026 (was 10)
-    "no_chase_atr": 0.5,        # 22 Dec 2026: no SHORT within 0.5 x ATR of the day's low (no LONG near the high); None = off
+    "no_chase_atr": None,       # not used by breakout60 (0.5 until 22 Dec) — 22 Dec 2026: no SHORT within 0.5 x ATR of the day's low (no LONG near the high); None = off
     "otm_steps": 0,             # too little cash for 1 ATM lot: try up to this many 50-pt OTM strikes (0 = ATM only)
+    "itm_steps": 4,             # up to 4 x 50 pts in the money (loses less to time) if it costs at most half the balance
     "entry_from": "09:45",      # 22 Dec 2026: after 9:30 the early ATR still carried the opening jump (a 105-pt stop on 21 Dec)
     "entry_until": "14:45",
     "square_off": "15:15",
@@ -101,6 +103,9 @@ RULES = {
     "rate_pct": 6.5,
     "default_iv": 13.0,         # used only if India VIX is missing
 }
+
+# The rules that were live on 22 Dec 2026, for comparison in the replay lab.
+OLD_RULES = {"engine": "checks6", "reverse_min_confidence": 5, "no_chase_atr": 0.5, "breakeven_at_r": 1.0, "itm_steps": 0}
 
 PROFILES = [
     {"key": "m1", "stage": "Month 1–2", "start": 10000, "target": 25000,
@@ -121,12 +126,12 @@ PROFILES = [
 ]
 PROFILE = {p["key"]: p for p in PROFILES}
 
-MODEL = "v5-trading-clock"
+MODEL = "v6-breakout60"
 # Every rule change, newest first — shown on the dashboard so the balances can be read honestly.
 CHANGES = [
     {"date": "2026-12-23",
-     "hi": "ऑप्शन के अनुमानित भाव अब असली बाज़ार के भाव के पास (पहले एक्सपायरी के दिन ऑप्शन आधे से भी सस्ता मान लिया जाता था) · हर सौदे की डायरी: क्यों लिया, क्यों बंद हुआ · बैलेंस और पुराने सौदे जैसे के तैसे, आगे जुड़ते रहेंगे",
-     "en": "Estimated option prices now close to real market prices (on expiry day options used to be priced at less than half) · a journal for every trade: why it was taken, why it ended · balances and old trades untouched and carried on"},
+     "hi": "नया संकेत: पहले घंटे (9:15–10:15) की रेंज टूटे और बड़ा रुझान भी उसी ओर हो, तभी दिन में एक सौदा · स्टॉप रोज़ की औसत चाल का चौथाई, 3:15 तक रखना · 709 दिन की परख में सबसे टिकाऊ, पर बढ़त छोटी और अभी पक्की नहीं · ऑप्शन के अनुमानित भाव अब असली बाज़ार के भाव के पास (पहले एक्सपायरी के दिन ऑप्शन आधे से भी सस्ता मान लिया जाता था) · हर सौदे की डायरी: क्यों लिया, क्यों बंद हुआ · बैलेंस और पुराने सौदे जैसे के तैसे, आगे जुड़ते रहेंगे",
+     "en": "New signal: one trade a day, only when the first hour's range (9:15–10:15) breaks in the direction of the daily trend · stop a quarter of the average daily range, held to 15:15 · the steadiest of all ideas over 709 days, but the edge is small and not proven · Estimated option prices now close to real market prices (on expiry day options used to be priced at less than half) · a journal for every trade: why it was taken, why it ended · balances and old trades untouched and carried on"},
     {"date": "2026-12-22",
      "hi": "गलतियाँ ठीक: ORB अब 9:15–9:30 की असली रेंज से (पहले सिर्फ़ 9:15 की एक कैंडल) · सुबह के ATR में 9:15 की उछाल वाली कैंडल नहीं · प्रवेश 9:45 से · "
            "नए नियम (5 दिन की परख में पास): प्रवेश 5/6 पर · हर निकास के बाद 20 मिनट ठहराव · दिन के निचले/ऊँचे छोर से 0.5×ATR के भीतर पीछा नहीं "
@@ -283,7 +288,7 @@ def _charges(premium_in, premium_out, qty, R=None):
     return R["brokerage_rs"] + R["charges_pct"] / 100 * (premium_in + premium_out) * qty
 
 
-def plan_trade(equity, direction, spot, atr, vix, now, R=None):
+def plan_trade(equity, direction, spot, atr, vix, now, R=None, stop_pts=None):
     """Work out one practical trade, or (None, reason). ATM strike; with otm_steps set and
     too little cash for 1 ATM lot, the nearest cheaper out-of-the-money strike (50-pt steps)
     that 1 lot fits into — what a small account can actually buy."""
@@ -293,15 +298,17 @@ def plan_trade(equity, direction, spot, atr, vix, now, R=None):
     expiry = next_expiry(now, R)
     t = _years_to(expiry, now)
     iv = float(vix) if vix and vix > 0 else R["default_iv"]
-    r_pts = max(R["sl_atr_mult"] * atr, R["sl_min_pts"])
+    r_pts = max(stop_pts or R["sl_atr_mult"] * atr, R["sl_min_pts"])
     if R["sl_max_pts"]:
         r_pts = min(r_pts, R["sl_max_pts"])
     stop = spot - r_pts if direction == "LONG" else spot + r_pts
     slip = R["slippage_pts"]
     lot = NIFTY_LOT_SIZE
-    for k in range(0, int(R.get("otm_steps") or 0) + 1):
+    for k in range(-int(R.get("itm_steps") or 0), int(R.get("otm_steps") or 0) + 1):
         strike = atm + 50 * k if direction == "LONG" else atm - 50 * k
         premium = round(bs_price(spot, strike, t, iv, opt, R) + slip, 2)
+        if k < 0 and premium * lot > 0.5 * equity:
+            continue                               # in the money only when it leaves half the balance free
         lots_cash = int((equity - R["cash_buffer_rs"]) // (premium * lot * (1 + R["charges_pct"] / 100)))
         if lots_cash >= 1:
             break
@@ -315,7 +322,7 @@ def plan_trade(equity, direction, spot, atr, vix, now, R=None):
     risk_rs = round(lots * loss_per_lot + R["brokerage_rs"], 2)
     return {"opt": opt, "strike": strike, "expiry": expiry, "iv": round(iv, 2), "atr": round(atr, 2),
             "risk_pts": round(r_pts, 2), "stop": round(stop, 2), "premium": premium, "lots": lots,
-            "qty": lots * lot, "risk_rs": risk_rs, "otm": strike != atm,
+            "qty": lots * lot, "risk_rs": risk_rs, "otm": k > 0,
             "risk_pct": round(risk_rs / equity * 100, 2) if equity else None}, None
 
 
@@ -430,6 +437,11 @@ def may_carry(acc, trade, spot, now, R=None):
 
 
 # ─── Called by the engine ───────────────────────────────────────────
+def set_status(status, stop_pts=None):
+    """What the live rule is waiting for, in words (shown on the page)."""
+    _last.update(status=status, stop_pts=stop_pts)
+
+
 def on_signal(db_session_factory, signal: dict, spot: float, candles=None, vix=None, now=None,
               rules=None, replay=False):
     """A new engine check (every 3 min): close on an opposite signal, open new trades.
@@ -468,7 +480,7 @@ def on_signal(db_session_factory, signal: dict, spot: float, candles=None, vix=N
                     t = None
                 if t is not None or not can_enter or acc.day_stop or _cooling(acc, now, R):
                     continue
-                plan, why = plan_trade(acc.equity, sig, spot, atr, vix, now, R)
+                plan, why = plan_trade(acc.equity, sig, spot, atr, vix, now, R, signal.get("stop_pts"))
                 if plan is None:
                     acc.note = why
                     continue
@@ -522,7 +534,7 @@ def on_price(db_session_factory, spot: float, vix=None, now=None, rules=None, re
                 long = t.direction == "LONG"
                 t.best_index = max(t.best_index, spot) if long else min(t.best_index, spot)
                 fav = (t.best_index - t.entry_index) if long else (t.entry_index - t.best_index)
-                if fav >= R["breakeven_at_r"] * t.risk_pts:
+                if R["breakeven_at_r"] is not None and fav >= R["breakeven_at_r"] * t.risk_pts:
                     trail = t.best_index - R["trail_atr_mult"] * t.atr if long else t.best_index + R["trail_atr_mult"] * t.atr
                     if long:
                         t.stop_index = round(max(t.stop_index, t.entry_index, trail), 2)
@@ -601,7 +613,7 @@ def summary(db, spot: float = 0, vix=None, now=None):
                     "live_pnl_rs": round((lp - o.entry_premium) * o.qty - _charges(o.entry_premium, lp, o.qty), 2) if lp else None}
         est = None
         if spot and atr:
-            plan, why = plan_trade(a.equity, "LONG", spot, atr, vix, now)
+            plan, why = plan_trade(a.equity, "LONG", spot, atr, vix, now, stop_pts=_last.get("stop_pts"))
             est = ({"lots": plan["lots"], "premium": plan["premium"], "risk_rs": plan["risk_rs"], "risk_pct": plan["risk_pct"]}
                    if plan else {"lots": 0, "why": NOTES.get(why)})
         span = p["target"] - p["start"]
@@ -630,6 +642,6 @@ def summary(db, spot: float = 0, vix=None, now=None):
                "entry_time": _fmt_ts(t.entry_ts)} for t in trades[:12]]
     return {"enabled": ENABLED, "model": MODEL, "run": 2, "previous_run": _previous_run(db),
             "rules": RULES, "changes": CHANGES, "lot_size": NIFTY_LOT_SIZE,
-            "market": {"spot": spot or None, "vix": vix, "atr": atr, "expiry": next_expiry(now).isoformat()},
+            "market": {"spot": spot or None, "vix": vix, "atr": atr, "expiry": next_expiry(now).isoformat(), "status": _last.get("status")},
             "accounts": out, "recent": recent, "disclaimer": DISCLAIMER,
             "as_of": now.isoformat(timespec="seconds")}

@@ -40,6 +40,7 @@ from sqlalchemy.pool import StaticPool
 
 import config
 from config import IST
+import breakout
 import virtual
 from models import Base, LabRun, VirtualAccount, VirtualTrade
 
@@ -62,11 +63,11 @@ CLOSE_SEC = (15 * 60 + 30) * 60
 # on 16 and 17 Dec the ₹10K account could not pay for even 1 ATM lot (premium × 65).
 ALT = {
     "key": "alt",
-    "role": "candidate",
-    "label": {"hi": "नए नियम (परख में)", "en": "Candidate rules"},
-    "rules": {"otm_steps": 3},
-    "about": {"hi": "1 ATM लॉट का पैसा न हो तो 3 strike तक सस्ता (OTM) ऑप्शन — छोटे खाते के लिए",
-              "en": "if there is too little cash for 1 ATM lot, a cheaper OTM option up to 3 strikes away — for small accounts"},
+    "role": "previous",
+    "label": {"hi": "पुराने नियम (22 दिसं तक)", "en": "Previous rules (until 22 Dec)"},
+    "rules": virtual.OLD_RULES,
+    "about": {"hi": "22 दिसंबर तक वाला 6-जाँच इंजन, जो दिन में कई सौदे लेता था",
+              "en": "the 6-check engine used until 22 December, with several trades a day"},
 }
 LIVE = {"key": "live", "role": "live", "label": {"hi": "अभी के नियम", "en": "Live rules"}, "rules": {}, "about": None}
 
@@ -120,6 +121,28 @@ def engine_checks(candles, phase=PHASE):
         sig = strategy.compute_real_signal(cs, spot, orb=strategy.orb_range(cs), publish=False)
         checks.append((i, sig, spot))
     return checks
+
+
+CTX = {}     # {date: daily context} for breakout.py, filled by load_contexts()
+
+
+def load_contexts():
+    CTX.update(breakout.contexts(period="1y"))
+
+
+def breakout_checks(day, candles, phase=PHASE):
+    """Like engine_checks, for the first-hour breakout rule."""
+    out = []
+    for i in range(21, len(candles)):
+        if (candles[i][0] // 60 - phase) % 3:
+            continue
+        cs = candles[:i]
+        out.append((i, breakout.signal(cs, cs[-1][4], CTX.get(day), candles[i][0]), cs[-1][4]))
+    return out
+
+
+def _uses_breakout(rules):
+    return dict(virtual.RULES, **(rules or {})).get("engine") == "breakout60"
 
 
 def _at(day, sec):
@@ -223,7 +246,7 @@ def run_lab(days, live=LIVE, alt=ALT, progress=None):
                          "high": round(max(c[2] for c in candles), 2), "low": round(min(c[3] for c in candles), 2)},
                "report": report_card(candles, checks), "variants": {}}
         for v in (live, alt):
-            res = virtual_day(day, candles, checks, vix, v["rules"])
+            res = virtual_day(day, candles, breakout_checks(day, candles) if _uses_breakout(v["rules"]) else checks, vix, v["rules"])
             row["variants"][v["key"]] = res
             for k, a in res["accounts"].items():
                 totals[v["key"]][k] = round(totals[v["key"]][k] + a["pnl"], 2)
@@ -317,6 +340,8 @@ def _run(db_session_factory, trigger):
         else:
             days_needed = True
         days = days if not days_needed else fetch_month() if deep else fetch_days()
+        if days_needed:
+            load_contexts()
         if days_needed and len(days) < (DEEP_MIN_DAYS if deep else 1):
             raise RuntimeError(f"only {len(days)} full NIFTY sessions in Yahoo's 1-minute data")
         if days_needed:
@@ -367,14 +392,9 @@ def maybe_run_daily(db_session_factory):
 
 
 # ─── Deep replay: a month, continuous, several candidates ───────────
-DEEP_VARIANTS = [
-    {"key": "live", "rules": {}, "label": {"hi": "अभी के नियम", "en": "Live rules"}},
-    {"key": "carry", "rules": {"carry": True},
-     "label": {"hi": "मुनाफ़े वाला सौदा रात भर (₹60K से बड़े खाते)", "en": "Winners held overnight (₹60K accounts and up)"}},
-    {"key": "carry_all", "rules": {"carry": True, "carry_min_r": 0.0, "carry_min_start": 0},
-     "label": {"hi": "हर मुनाफ़े वाला सौदा रात भर, सभी खाते", "en": "Any trade in profit held overnight, all accounts"}},
-    {"key": "otm3", "rules": {"otm_steps": 3},
-     "label": {"hi": "पैसा कम हो तो सस्ता (OTM) ऑप्शन", "en": "A cheaper OTM option when cash is short"}},
+DEEP_VARIANTS = [     # the first one is the baseline the others are judged against
+    {"key": "live", "rules": virtual.OLD_RULES, "label": {"hi": "पुराने नियम (22 दिसं तक)", "en": "Previous rules (until 22 Dec)"}},
+    {"key": "breakout", "rules": {}, "label": {"hi": "पहले घंटे की रेंज + रुझान", "en": "First-hour breakout with the trend"}},
 ]
 DEEP_MIN_DAYS = 10
 
@@ -526,7 +546,8 @@ def run_deep(days, progress=None):
         for v in DEEP_VARIANTS:
             if progress:
                 progress(f"deep {ph + 1}/3 · {v['key']}")
-            res[v["key"]] = continuous_run(days, checks, v["rules"])
+            use = [breakout_checks(d, c, ph) for d, c, _ in days] if _uses_breakout(v["rules"]) else checks
+            res[v["key"]] = continuous_run(days, use, v["rules"])
         results.append(res)
     gaps = [abs(b[1][0][1] - a[1][-1][4]) for a, b in zip(days, days[1:])]
     avg = {}

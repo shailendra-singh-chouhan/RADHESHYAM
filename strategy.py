@@ -15,6 +15,7 @@ import yfinance as yf
 import indicators
 import trading
 import config
+import breakout
 import brief
 import replay
 import virtual
@@ -505,7 +506,13 @@ def indicator_poller(db_session_factory=None):
                 shared_state["real_signal"] = signal
 
                 # Virtual accounts (1000% plan): act on this new engine check
-                virtual.on_signal(db_session_factory, signal, spot, candles, vix=shared_state.get("vix"))
+                # (since 23 Dec 2026 they trade breakout.py; the 6-check signal above is still shown and logged)
+                now = config.get_ist_now()
+                ctx = breakout.today_context(now)
+                trade_signal = breakout.signal(candles, spot, ctx, now.hour * 3600 + now.minute * 60 + now.second)
+                shared_state["trade_signal"] = trade_signal
+                virtual.set_status(trade_signal["status"], round(breakout.STOP_ADR * ctx["adr"], 2) if ctx else None)
+                virtual.on_signal(db_session_factory, trade_signal, spot, candles, vix=shared_state.get("vix"))
 
                 if AUTO_TRADE_ENABLED and db_session_factory:
                     db = db_session_factory()

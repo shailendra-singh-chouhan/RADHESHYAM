@@ -26,6 +26,10 @@ from models import SignalLog, VirtualNote, VirtualTrade
 logger = logging.getLogger(__name__)
 
 CHECKS = {
+    "hour_break_up": ("पहले घंटे (9:15–10:15) की रेंज ऊपर टूटी", "first-hour range (9:15–10:15) broken upwards"),
+    "hour_break_down": ("पहले घंटे (9:15–10:15) की रेंज नीचे टूटी", "first-hour range (9:15–10:15) broken downwards"),
+    "daily_trend_up": ("बड़ा रुझान ऊपर (पिछला बंद भाव 20 दिन के औसत से ऊपर)", "daily trend up (previous close above its 20-day average)"),
+    "daily_trend_down": ("बड़ा रुझान नीचे (पिछला बंद भाव 20 दिन के औसत से नीचे)", "daily trend down (previous close below its 20-day average)"),
     "orb_breakdown": ("सुबह 9:15–9:30 की रेंज नीचे टूटी", "opening range broken downwards"),
     "orb_breakout": ("सुबह 9:15–9:30 की रेंज ऊपर टूटी", "opening range broken upwards"),
     "below_vwap": ("भाव दिन के औसत (VWAP) से नीचे", "price below the day's average (VWAP)"),
