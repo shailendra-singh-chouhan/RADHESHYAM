@@ -261,6 +261,6 @@ The owner's rule: do not count days; keep records of **which indicator was used,
 | Cause of each loss | `cause` | wrong direction / profit given back / time and costs |
 | Refill register | `virtual_refills` | When an account cannot pay for one lot: amount, balance before, trades since the last refill, main cause, worst situation. Also used by the five plan accounts; refills are never counted as profit |
 
-`GET /api/indicators`; 🧭 card on the dashboard. The marks: ✅ 7 or more points in the indicator's direction after 30 minutes (roughly what an ATM option trade needs to pay its costs), ⚠️ 0–7, ❌ against it, … fewer than 100 records.
+`GET /api/indicators`; 🧭 card on the dashboard. The marks: ✅ 7 or more points in the indicator's direction after 30 minutes (roughly what an ATM option trade needs to pay its costs), ⚠️ 0–7, ❌ against it, … fewer than 100 records or fewer than 5 separate sessions (on 22 Dec "big gap" rested on 2 sessions and "daily trend down" on 1).
 
 Changes are written by date in `virtual.CHANGES` (📝 change diary on the dashboard); old entries are never deleted.

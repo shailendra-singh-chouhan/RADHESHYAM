@@ -60,6 +60,7 @@ AHEAD_S = 1800
 STOP_ADR = 0.25
 NEED_PTS = 7.0             # rough NIFTY move a 30-minute ATM option trade needs to pay its costs and decay
 MIN_N = 100
+MIN_SESSIONS = 5           # 100 checks of one single session are one event, not 100: no mark below this many
 _lock = threading.Lock()
 _cache = {"at": 0.0, "data": None}
 
@@ -277,13 +278,14 @@ def start_backfill(factory, delay=90):
 
 
 # ─── For the page ───────────────────────────────────────────────────
-def _cell(rows):
+def _cell(pairs):
+    rows, seen = [x for x, _ in pairs], len({d for _, d in pairs})
     n = len(rows)
     if not n:
         return {"n": 0, "mark": "few"}
     avg = sum(rows) / n
-    return {"n": n, "right": round(sum(x > 0 for x in rows) / n * 100), "pts": round(avg, 1),
-            "mark": "few" if n < MIN_N else "good" if avg >= NEED_PTS else "weak" if avg > 0 else "bad"}
+    return {"n": n, "sessions": seen, "right": round(sum(x > 0 for x in rows) / n * 100), "pts": round(avg, 1),
+            "mark": "few" if n < MIN_N or seen < MIN_SESSIONS else "good" if avg >= NEED_PTS else "weak" if avg > 0 else "bad"}
 
 
 def _name(d, k):
@@ -294,8 +296,8 @@ def read(db):
     if _cache["data"] and time.time() - _cache["at"] < 90:
         return _cache["data"]
     gains, live = defaultdict(lambda: defaultdict(list)), 0
-    checks = db.query(IndicatorCheck.votes, IndicatorCheck.situation, IndicatorCheck.after30, IndicatorCheck.rebuilt).all()
-    for vs, ss, a, rebuilt in checks:
+    checks = db.query(IndicatorCheck.votes, IndicatorCheck.situation, IndicatorCheck.after30, IndicatorCheck.rebuilt, IndicatorCheck.ts).all()
+    for vs, ss, a, rebuilt, ts in checks:
         live += not rebuilt
         if a is None:
             continue
@@ -303,7 +305,7 @@ def read(db):
         for k, x in json.loads(vs).items():
             if x:
                 for s in ["all"] + tags:
-                    gains[k][s].append(a * x)
+                    gains[k][s].append((a * x, ts.date()))
     trades = db.query(IndicatorTrade).order_by(IndicatorTrade.id.desc()).all()
     accs = {a.key: a for a in db.query(IndicatorAccount).all()}
     refills = db.query(Refill).order_by(Refill.id.desc()).all()

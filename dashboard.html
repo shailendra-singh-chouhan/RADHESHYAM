@@ -1070,10 +1070,10 @@ function renderInd() {
   setText('iTitle', hi ? 'कौन-सा इंडिकेटर किस परिस्थिति में चलता है' : 'Which indicator works in which situation');
   if (!x) return;
   setText('iAbout', hi
-    ? `${fmt.n(x.checks, 0)} जाँचों का रिकॉर्ड (${fmt.n(x.live_checks, 0)} लाइव)। इंडिकेटर के बोलने के ${x.ahead_min} मिनट बाद NIFTY उसकी दिशा में औसतन कितने अंक गया। ✅ ${x.need_pts}+ अंक (खर्च निकलता है) · ⚠️ 0–${x.need_pts} (खर्च नहीं निकलता) · ❌ उल्टा गया · … रिकॉर्ड कम। छूकर परिस्थितियाँ देखें।`
-    : `${fmt.n(x.checks, 0)} checks on record (${fmt.n(x.live_checks, 0)} live). How far NIFTY went the indicator's way in ${x.ahead_min} minutes. ✅ ${x.need_pts}+ points (pays the costs) · ⚠️ 0–${x.need_pts} (does not) · ❌ went against · … too few. Tap for situations.`);
+    ? `${fmt.n(x.checks, 0)} जाँचों का रिकॉर्ड (${fmt.n(x.live_checks, 0)} लाइव)। इंडिकेटर के बोलने के ${x.ahead_min} मिनट बाद NIFTY उसकी दिशा में औसतन कितने अंक गया। ✅ ${x.need_pts}+ अंक (खर्च निकलता है) · ⚠️ 0–${x.need_pts} (खर्च नहीं निकलता) · ❌ उल्टा गया · … रिकॉर्ड कम (5 से कम अलग मौक़े)। छूकर परिस्थितियाँ देखें।`
+    : `${fmt.n(x.checks, 0)} checks on record (${fmt.n(x.live_checks, 0)} live). How far NIFTY went the indicator's way in ${x.ahead_min} minutes. ✅ ${x.need_pts}+ points (pays the costs) · ⚠️ 0–${x.need_pts} (does not) · ❌ went against · … too few (under 5 separate occasions). Tap for situations.`);
   const mk = { good: '✅', weak: '⚠️', bad: '❌', few: '…' };
-  const line = c => c.n ? `${mk[c.mark]} ${c.pts > 0 ? '+' : ''}${c.pts} ${hi ? 'अंक' : 'pts'} · ${c.right}% ${hi ? 'सही' : 'right'} (${c.n})` : '…';
+  const line = c => c.n ? `${mk[c.mark]} ${c.pts > 0 ? '+' : ''}${c.pts} ${hi ? 'अंक' : 'pts'} · ${c.right}% ${hi ? 'सही' : 'right'} (${c.n}${hi ? ' जाँच, ' : ' checks, '}${c.sessions}${hi ? ' अलग मौक़े' : ' occasions'})` : '…';
   const box = document.getElementById('iList'), opened = new Set([...box.querySelectorAll('details[open]')].map(e => e.dataset.k));
   box.replaceChildren();
   x.indicators.forEach(i => {
