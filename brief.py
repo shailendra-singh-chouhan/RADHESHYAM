@@ -363,8 +363,8 @@ def _observations(market, tr, sg, risk, ctx, is_live, vp=None, rc=None):
         add("आज engine की कोई जाँच दर्ज नहीं हुई (सर्वर सोया था या बाज़ार बंद)।",
             "No engine checks were recorded today (server asleep or market closed).")
     else:
-        add(f"Engine ने {sg['samples']} बार जाँचा: LONG {sg['long']}, SHORT {sg['short']}, WAIT {sg['wait']}, डेटा नहीं {sg['no_data']}।",
-            f"The engine checked {sg['samples']} times: LONG {sg['long']}, SHORT {sg['short']}, WAIT {sg['wait']}, no data {sg['no_data']}.")
+        add(f"Engine ने {sg['samples']} बार जाँचा: LONG {sg['long']}, SHORT {sg['short']}, WAIT {sg['wait']}, डेटा अधूरा {sg['no_data']} (सुबह 9:36 तक 21 कैंडल जुटने का समय सामान्य है)।",
+            f"The engine checked {sg['samples']} times: LONG {sg['long']}, SHORT {sg['short']}, WAIT {sg['wait']}, not enough data {sg['no_data']} (normal until 9:36, while the first 21 candles build up).")
         if sg["first_signal"]:
             f = sg["first_signal"]
             add(f"पहला दिशा-संकेत {f['time']} पर {f['signal']} ({f['confidence']}/6) आया, NIFTY {f['spot']:,.0f} पर।",

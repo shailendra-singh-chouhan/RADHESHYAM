@@ -88,6 +88,11 @@ RULES = {
     "square_off": "15:15",
     "expiry_entry_until": "13:30",
     "expiry_exit": "15:00",
+    # Overnight carry — OFF. Tested in the deep replay (replay.run_deep) before any use.
+    "carry": False,
+    "carry_min_r": 1.0,         # only a trade at least this many R in profit at the square-off
+    "carry_min_start": 60000,   # only accounts that started with this much (1 lot is too big a risk below)
+    "carry_max_nights": 3,
     "brokerage_rs": 40.0,
     "charges_pct": 0.1,
     "slippage_pts": 0.5,
@@ -380,6 +385,27 @@ def chasing(direction, spot, candles, atr, R=None):
     return max(c[2] for c in candles) - spot < k * atr
 
 
+def may_carry(acc, trade, spot, now, R=None):
+    """May this trade stay open overnight? Only in profit by carry_min_r x R, in a big enough
+    account, for carry_max_nights at most, and never into its own expiry day (a weekend is one
+    night). The stop cannot work overnight: a gap is filled at the next open's price."""
+    R = R or RULES
+    if not R.get("carry") or acc.start_capital < R["carry_min_start"]:
+        return False
+    gain = spot - trade.entry_index if trade.direction == "LONG" else trade.entry_index - spot
+    if gain < R["carry_min_r"] * trade.risk_pts:
+        return False
+    nxt = now.date() + dt.timedelta(days=1)
+    while nxt.weekday() >= 5:
+        nxt += dt.timedelta(days=1)
+    first, nights = _ist_day(trade.entry_ts), 1
+    d = first
+    while d < now.date():
+        d += dt.timedelta(days=1)
+        nights += d.weekday() < 5
+    return nxt < trade.expiry and nights <= R["carry_max_nights"]
+
+
 # ─── Called by the engine ───────────────────────────────────────────
 def on_signal(db_session_factory, signal: dict, spot: float, candles=None, vix=None, now=None,
               rules=None, replay=False):
@@ -457,13 +483,13 @@ def on_price(db_session_factory, spot: float, vix=None, now=None, rules=None, re
                 acc = accs.get(t.account_key)
                 if acc is None:
                     continue
-                if _ist_day(t.entry_ts) != now.date():
+                if _ist_day(t.entry_ts) != now.date() and not (R.get("carry") and now.date() < t.expiry):
                     _close(acc, t, spot, vix, now, "stale", R)
                     continue
                 if t.expiry == now.date() and now.time() >= expiry_exit:
                     _close(acc, t, spot, vix, now, "expiry", R)
                     continue
-                if now.time() >= square_off:
+                if now.time() >= square_off and not may_carry(acc, t, spot, now, R):
                     _close(acc, t, spot, vix, now, "time", R)
                     continue
                 long = t.direction == "LONG"

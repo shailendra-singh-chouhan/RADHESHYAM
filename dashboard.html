@@ -566,8 +566,9 @@ async function fetchData() {
 function populateAll(d) {
   const spot = d.spot ?? d.nifty ?? null;
   const dayOpen = d.day_open ?? null;
-  const change = (spot != null && dayOpen) ? spot - dayOpen : null;
-  const changePct = (change != null && dayOpen) ? (change / dayOpen) * 100 : null;
+  const prevClose = d.prev_close ?? null;
+  const change = (spot != null && prevClose) ? spot - prevClose : null;
+  const changePct = change != null ? (change / prevClose) * 100 : null;
 
   // === TICKER BAR ===
   setText('tickerNifty', fmt.n(spot));
@@ -601,7 +602,10 @@ function populateAll(d) {
   } else {
     setHTML('niftyChange', '--');
   }
-  setText('niftyOpen', fmt.n(dayOpen));
+  setText('niftyOpen', dayOpen ? fmt.n(dayOpen) : '--');
+  if (d.day_high) setText('niftyHigh', fmt.n(d.day_high));
+  if (d.day_low) setText('niftyLow', fmt.n(d.day_low));
+  if (prevClose) setText('niftyPrev', fmt.n(prevClose));
   setText('niftySource', d.data_source || '--');
 
   const sig = d.real_signal || {};

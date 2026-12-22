@@ -204,3 +204,14 @@ Limits: option prices are Black-Scholes estimates; one price path per minute sta
 - **ORB** is now the real opening range, the first 15 minutes **9:15–9:30**. The old window (9:00–9:15) held only the single 9:15 candle in Yahoo's data, so on 21 Dec "ORB breakdown" was true all day and gave every SHORT a free point. The range is forgotten when a new day starts and is never taken from yesterday's candles before the open.
 - `compute_real_signal(candles, spot, orb=…, publish=False)` lets the lab pass the day's range and keeps the dashboard's indicator panel as it is.
 
+## Review of 22 Dec 2026 — data fixes, deep replay, overnight carry (off)
+
+**Found that day**
+- **Old price shown as the current one.** Yahoo's `fast_info.last_price` is the last row of its daily table, which can still end at the previous day: 17:40–17:49 the app held 25,562.60 (21 Dec's close) instead of 25,465.20. In market hours that could have closed a virtual trade wrongly. NIFTY and VIX now come from `get_index_quote()` with the exchange's own time, and `price_usable()` lets the virtual accounts act only on a price at most 5 minutes old (from 15:00 on, today's last price is enough to square off). The 3-minute check uses the candle's close if the polled price is more than 0.3% away from it.
+- **"Open (Today)" was yesterday's close.** It was set once at server start and never again. Open, high, low and previous close are now the real ones, and the day's change is against the previous close.
+- **"No data 7 times" is the normal warm-up:** the engine needs 21 one-minute candles, so until 9:36 it cannot judge. The brief now says so.
+- **The day's profit was largely timing:** live, the profitable SHORT began at 11:15; the replay, with the 3-minute check on another minute, first lost on a LONG at 10:49. One day proves nothing, hence the deep replay.
+
+**Deep replay** — `POST /api/lab/deep/run` (outside market hours, by hand), read with `GET /api/lab/deep`. About a month of 1-minute data in one continuous run (balances and open trades go on to the next day, the next open's gap included), three engine timings, four rule sets. A candidate passes only if it is better in all three timings, no account is worse by more than 1% of its start, and it is still not worse without its best week. These conditions were fixed before the first run.
+
+**Overnight carry** — `RULES["carry"]`, **False**. When on: only a trade at least +1R in profit at 15:15, only accounts that started with ₹60K or more, 3 nights at most, never into its expiry day.

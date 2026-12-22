@@ -26,6 +26,10 @@ logger = logging.getLogger(__name__)
 shared_state = {
     "spot": 0,
     "day_open": 0,
+    "day_high": None,
+    "day_low": None,
+    "prev_close": None,
+    "spot_time": None,          # exchange time of the NIFTY price
     "banknifty": 0,
     "finnifty": 0,
     "sensex": 0,
@@ -86,6 +90,58 @@ def get_yf_ltp(ticker: str):
     except Exception as e:
         logger.error(f"yfinance LTP error for {ticker}: {e}")
     return None
+
+
+def _epoch(v):
+    """Seconds since 1970 from Yahoo's regularMarketTime (number or timestamp), or None."""
+    try:
+        return float(v.timestamp()) if hasattr(v, "timestamp") else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def get_index_quote(ticker: str):
+    """{"price", "ts", "open", "high", "low", "prev_close"} for an index, or None.
+
+    Fixed 22 Dec 2026: fast_info.last_price is the last row of Yahoo's daily table, which
+    for a while can end at the PREVIOUS day (17:40-17:49 on 22 Dec the page showed
+    25,562.60, the 21 Dec close, instead of 25,465.20). In market hours such a price could
+    close a virtual trade by mistake. This price comes with its own time (ts)."""
+    try:
+        t = yf.Ticker(ticker)
+        hist = t.history(period="5d", interval="1d")
+        md = t.get_history_metadata() or {}
+        price, ts = md.get("regularMarketPrice"), _epoch(md.get("regularMarketTime"))
+        if not price or float(price) <= 0 or ts is None:
+            return None
+        day = datetime.fromtimestamp(ts, config.IST).date()
+        q = {"price": round(float(price), 2), "ts": ts, "open": None, "high": None, "low": None, "prev_close": None}
+        for idx, row in hist.iterrows():
+            d = idx.date()
+            if d == day:
+                for k, col in (("open", "Open"), ("high", "High"), ("low", "Low")):
+                    v = float(row[col])
+                    if v > 0:                     # False for NaN too
+                        q[k] = round(v, 2)
+            elif d < day and float(row["Close"]) > 0:
+                q["prev_close"] = round(float(row["Close"]), 2)
+        return q
+    except Exception as e:
+        logger.error(f"yfinance quote error for {ticker}: {e}")
+        return None
+
+
+def price_usable(ts, now=None):
+    """May this NIFTY price move the virtual accounts? It must be at most PRICE_MAX_AGE_S
+    old. From the 15:00 exits on, today's last price is accepted even if the feed is stuck,
+    so that a trade can still be squared off."""
+    if ts is None:
+        return False
+    now = now or config.get_ist_now()
+    age = now.timestamp() - ts
+    if -120 <= age <= config.PRICE_MAX_AGE_S:
+        return True
+    return now.hour >= 15 and datetime.fromtimestamp(ts, config.IST).date() == now.date()
 
 
 def get_yf_candles(ticker: str):
@@ -377,14 +433,23 @@ def price_poller():
 
     while _thread_running:
         try:
+            nifty_ts = None
             for name, ticker in SYMBOLS.items():
-                val = get_yf_ltp(ticker)
+                if name in ("nifty", "vix"):       # these two drive the virtual accounts: dated price only
+                    q = get_index_quote(ticker)
+                    val = q["price"] if q else None
+                    if q and name == "nifty":
+                        nifty_ts = q["ts"]
+                        shared_state["day_open"] = q["open"] or 0
+                        shared_state["day_high"] = q["high"]
+                        shared_state["day_low"] = q["low"]
+                        shared_state["prev_close"] = q["prev_close"]
+                        shared_state["spot_time"] = datetime.fromtimestamp(nifty_ts, config.IST).isoformat(timespec="seconds")
+                else:
+                    val = get_yf_ltp(ticker)
                 if val and val > 0:
                     latest_prices[name] = val
                     shared_state[name] = val
-
-            if shared_state.get("day_open", 0) == 0 and latest_prices.get("nifty"):
-                shared_state["day_open"] = latest_prices["nifty"]
 
             shared_state["spot"] = latest_prices.get("nifty", 0)
             shared_state["market_status"] = config.get_market_status()
@@ -392,7 +457,9 @@ def price_poller():
             shared_state["data_source"] = "YAHOO_FINANCE"
 
             # Virtual accounts (1000% plan): stop-loss / target / 3:15 square-off
-            virtual.on_price(_db_factory, shared_state["spot"], vix=shared_state.get("vix"))
+            # (only on a fresh, dated price — never on an old or a previous day's one)
+            if price_usable(nifty_ts):
+                virtual.on_price(_db_factory, shared_state["spot"], vix=shared_state.get("vix"))
 
         except Exception as e:
             logger.error(f"Price poller error: {e}")
@@ -423,6 +490,11 @@ def indicator_poller(db_session_factory=None):
             if not candles or len(candles) < 21:
                 shared_state["real_signal"] = _no_data_signal("no candle data from source")
             if candles and len(candles) >= 21:
+                # one source for the check: if the polled price is off the last candle by
+                # more than 0.3% (an old quote), use the candle's close
+                if abs(spot - candles[-1][4]) > 0.003 * candles[-1][4]:
+                    logger.warning(f"Spot {spot} does not match the last candle {candles[-1][4]} — using the candle")
+                    spot = round(candles[-1][4], 2)
                 _update_orb(candles)
                 signal = compute_real_signal(candles, spot)
                 shared_state["real_signal"] = signal

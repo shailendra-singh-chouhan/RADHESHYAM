@@ -222,3 +222,16 @@ def lab_run():
     """Start a replay now — only outside market hours, one at a time, at most every 15 min."""
     started, reason = replay.start(SessionLocal, "manual")
     return {"started": started, "reason": reason, "message": replay.MESSAGES.get(reason)}
+
+
+@router.get("/api/lab/deep")
+def lab_deep(db: Session = Depends(get_db)):
+    """Newest deep replay: about a month, continuous, several candidate rules."""
+    return replay.latest_deep(db)
+
+
+@router.post("/api/lab/deep/run")
+def lab_deep_run():
+    """Start a deep replay — outside market hours, one at a time (takes many minutes)."""
+    started, reason = replay.start(SessionLocal, "deep")
+    return {"started": started, "reason": reason, "message": replay.MESSAGES.get(reason)}

@@ -28,6 +28,7 @@ SYMBOLS = {
 # ─── Poller Intervals ───────────────────────────────────────────────
 PRICE_POLL_INTERVAL = 15       # yfinance — no need to hammer every 5s
 INDICATOR_POLL_INTERVAL = 180
+PRICE_MAX_AGE_S = 300          # an older NIFTY price never opens or closes a virtual trade
 
 # ─── Risk Limits ────────────────────────────────────────────────────
 MAX_DAILY_LOSS = 5000          # Rs per day (paper)

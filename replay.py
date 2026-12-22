@@ -13,6 +13,11 @@ Why: on 21 Dec 2026 rules were changed in the middle of the day after three losi
 trades, without testing; a replay later showed the change hardly helped. From now on a
 rule change goes live only after it has done better here over several days.
 
+Deep replay (run_deep, POST /api/lab/deep, by hand): about a month of 1-minute data as one
+continuous run, balances and open trades carried from day to day, several candidates, and
+three different engine timings (the 3-minute check falling on another minute) — because one
+trade's luck changes with the minute the check falls on.
+
 Honest limits: option prices are Black-Scholes estimates with that day's opening India
 VIX; one price path per minute (open, low/high, close) stands in for the 15-second
 polls; every day starts from fresh balances; Yahoo gives 1-minute data for about the
@@ -293,7 +298,7 @@ def start(db_session_factory, trigger="manual"):
             return False, "running"
         if _quiet(now):
             return False, "market"
-        if trigger == "manual" and time.time() - _state["started_ts"] < MIN_GAP_S:
+        if trigger in ("manual", "deep") and time.time() - _state["started_ts"] < MIN_GAP_S:
             return False, "recent"
         _state.update(running=True, trigger=trigger, started_at=now.isoformat(timespec="seconds"),
                       started_ts=time.time(), step="data", error=None)
@@ -303,22 +308,23 @@ def start(db_session_factory, trigger="manual"):
 
 def _run(db_session_factory, trigger):
     try:
-        days = fetch_days()
-        if not days:
-            raise RuntimeError("no full NIFTY sessions in Yahoo's 1-minute data")
-        payload = run_lab(days, progress=lambda s: _state.update(step=s))
+        deep = trigger == "deep"
+        days = fetch_month() if deep else fetch_days()
+        if len(days) < (DEEP_MIN_DAYS if deep else 1):
+            raise RuntimeError(f"only {len(days)} full NIFTY sessions in Yahoo's 1-minute data")
+        payload = (run_deep if deep else run_lab)(days, progress=lambda s: _state.update(step=s))
         payload["trigger"] = trigger
         db = db_session_factory()
         try:
             db.add(LabRun(payload=json.dumps(payload, ensure_ascii=False, default=str)))
             db.commit()
-            old = db.query(LabRun).order_by(LabRun.id.desc()).offset(KEEP_RUNS).all()
+            old = _runs(db, deep).order_by(LabRun.id.desc()).offset(KEEP_RUNS).all()
             for r in old:
                 db.delete(r)
             db.commit()
         finally:
             db.close()
-        logger.info(f"Lab: {len(days)} days replayed in {payload['elapsed_s']} s — {payload['verdict']['en']}")
+        logger.info(f"Lab ({trigger}): {len(days)} days replayed in {payload['elapsed_s']} s")
     except Exception as e:
         logger.error(f"Lab: run failed: {e}")
         _state.update(error=str(e)[:200])
@@ -338,7 +344,7 @@ def maybe_run_daily(db_session_factory):
     _last_auto_day = now.date()
     db = db_session_factory()
     try:
-        row = db.query(LabRun).order_by(LabRun.id.desc()).first()
+        row = _runs(db).order_by(LabRun.id.desc()).first()
         if row and row.created_at:
             ts = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=dt.timezone.utc)
             ts = ts.astimezone(IST)
@@ -352,11 +358,201 @@ def maybe_run_daily(db_session_factory):
     start(db_session_factory, "auto")
 
 
+# ─── Deep replay: a month, continuous, several candidates ───────────
+DEEP_VARIANTS = [
+    {"key": "live", "rules": {}, "label": {"hi": "अभी के नियम", "en": "Live rules"}},
+    {"key": "carry", "rules": {"carry": True},
+     "label": {"hi": "मुनाफ़े वाला सौदा रात भर (₹60K से बड़े खाते)", "en": "Winners held overnight (₹60K accounts and up)"}},
+    {"key": "carry_all", "rules": {"carry": True, "carry_min_r": 0.0, "carry_min_start": 0},
+     "label": {"hi": "हर मुनाफ़े वाला सौदा रात भर, सभी खाते", "en": "Any trade in profit held overnight, all accounts"}},
+    {"key": "otm3", "rules": {"otm_steps": 3},
+     "label": {"hi": "पैसा कम हो तो सस्ता (OTM) ऑप्शन", "en": "A cheaper OTM option when cash is short"}},
+]
+DEEP_MIN_DAYS = 10
+
+
+def fetch_month(now=None):
+    """Like fetch_days, for the ~29 days Yahoo keeps in 1-minute data (at most 7 days a request)."""
+    now = now or config.get_ist_now()
+    tk = yf.Ticker(config.SYMBOLS.get("nifty", "^NSEI"))
+    by_day = {}
+    start = now.date() - dt.timedelta(days=28)
+    while start <= now.date():
+        end = min(start + dt.timedelta(days=7), now.date() + dt.timedelta(days=1))
+        hist = tk.history(start=start.isoformat(), end=end.isoformat(), interval="1m")
+        for idx, row in hist.iterrows():
+            t = idx.tz_convert(IST)
+            sec = t.hour * 3600 + t.minute * 60
+            c = (sec, float(row["Open"]), float(row["High"]), float(row["Low"]), float(row["Close"]))
+            if OPEN_SEC <= sec <= CLOSE_SEC and all(x == x and x > 0 for x in c[1:]):
+                by_day.setdefault(t.date(), {})[sec] = c
+        start = end
+    vix = {}
+    for idx, row in yf.Ticker(config.SYMBOLS.get("vix", "^INDIAVIX")).history(period="3mo", interval="1d").iterrows():
+        vix[idx.date()] = round(float(row["Open"]), 2)
+    out = []
+    for d in sorted(by_day):
+        if d == now.date() and now.time() < dt.time(15, 31):
+            continue
+        cs = [by_day[d][s] for s in sorted(by_day[d])]
+        if len(cs) >= 300:
+            out.append((d, cs, vix.get(d)))
+    return out
+
+
+def continuous_run(days, checks_by_day, rules):
+    """All days in one go: balances, and trades the rules let stay open, go on to the next day.
+    Returns {"accounts": {key: {...}}, "daily": {key: [closed balance after each day]}}."""
+    R = dict(virtual.RULES)
+    R.update(rules or {})
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine, tables=[VirtualAccount.__table__, VirtualTrade.__table__])
+    factory = sessionmaker(bind=engine)
+
+    def open_count():
+        s = factory()
+        try:
+            return s.query(VirtualTrade).filter(VirtualTrade.status == "OPEN").count()
+        finally:
+            s.close()
+
+    daily = {p["key"]: [] for p in virtual.PROFILES}
+    try:
+        n_open = 0
+        for n, (day, candles, vix) in enumerate(days):
+            RD = dict(R, carry=False) if n == len(days) - 1 else R     # close everything at the end
+            by_index = {i: (sig, spot) for i, sig, spot in checks_by_day[n]}
+            if n_open:                                                 # the overnight gap: first price of the day
+                virtual.on_price(factory, candles[0][1], vix, _at(day, candles[0][0] + 5), rules=RD, replay=True)
+                n_open = open_count()
+            for i in range(1, len(candles)):
+                if n_open:
+                    prev = candles[i - 1]
+                    o = candles[i - 2][4] if i >= 2 else prev[1]
+                    path = (o, prev[3], prev[2], prev[4]) if prev[4] >= o else (o, prev[2], prev[3], prev[4])
+                    for j, p in enumerate(path):
+                        virtual.on_price(factory, p, vix, _at(day, prev[0] + 15 * j + 5), rules=RD, replay=True)
+                    n_open = open_count()
+                if i in by_index:
+                    sig, spot = by_index[i]
+                    virtual.on_signal(factory, sig, spot, candles[:i], vix, _at(day, candles[i][0]), rules=RD, replay=True)
+                    n_open = open_count()
+            if n_open:
+                last = candles[-1]
+                virtual.on_price(factory, last[4], vix, _at(day, last[0] + 50), rules=RD, replay=True)
+                n_open = open_count()
+            db = factory()
+            try:
+                accs = {a.key: a.equity for a in db.query(VirtualAccount).all()}
+            finally:
+                db.close()
+            for p in virtual.PROFILES:
+                daily[p["key"]].append(round(accs.get(p["key"], p["start"]), 2))
+        db = factory()
+        try:
+            out = {}
+            for a in db.query(VirtualAccount).all():
+                ts = db.query(VirtualTrade).filter(VirtualTrade.account_key == a.key).all()
+                held = [t for t in ts if t.exit_ts and virtual._ist_day(t.exit_ts) != virtual._ist_day(t.entry_ts)]
+                out[a.key] = {"pnl": round(a.equity - a.start_capital, 2), "trades": len(ts),
+                              "wins": sum(1 for t in ts if (t.pnl_rs or 0) > 0),
+                              "best": max([t.pnl_rs or 0 for t in ts], default=0), "max_dd_pct": a.max_drawdown_pct,
+                              "held": len(held), "held_pnl": round(sum(t.pnl_rs or 0 for t in held), 2),
+                              "held_worst": min([t.pnl_rs or 0 for t in held], default=0)}
+            return {"accounts": out, "daily": daily}
+        finally:
+            db.close()
+    finally:
+        engine.dispose()
+
+
+def _weekly(days, balances, start):
+    """P&L per expiry week — a carried trade never crosses its expiry, so weeks compare cleanly."""
+    out, prev = {}, start
+    for (d, _, _), b in zip(days, balances):
+        wk = d + dt.timedelta(days=(virtual.RULES["expiry_weekday"] - d.weekday()) % 7)
+        out[wk.isoformat()] = round(out.get(wk.isoformat(), 0) + b - prev, 2)
+        prev = b
+    return out
+
+
+def deep_verdict(results, days, key):
+    """Fixed before the first run. A candidate passes only if, against the live rules,
+    1) the five accounts together (each in % of its start) do better in all three timings,
+    2) no account does worse by more than 1% of its start on average, and
+    3) it is still not worse with its single best week taken out."""
+    nph = len(results)
+    diffs, acc_diff, weeks = [], {p["key"]: 0.0 for p in virtual.PROFILES}, {}
+    for res in results:
+        tot = 0.0
+        for p in virtual.PROFILES:
+            k, s = p["key"], p["start"]
+            d = (res[key]["accounts"][k]["pnl"] - res["live"]["accounts"][k]["pnl"]) / s * 100
+            tot += d
+            acc_diff[k] += d / nph
+            a, b = _weekly(days, res[key]["daily"][k], s), _weekly(days, res["live"]["daily"][k], s)
+            for w in a:
+                weeks[w] = weeks.get(w, 0) + (a[w] - b[w]) / s * 100 / nph
+        diffs.append(round(tot, 2))
+    rest = sum(weeks.values()) - max(weeks.values())
+    c1, c2, c3 = all(x > 0 for x in diffs), all(v >= -1 for v in acc_diff.values()), rest >= 0
+    return {"pass": c1 and c2 and c3, "better_every_timing": c1, "no_account_worse": c2, "without_best_week": c3,
+            "diff_pct_by_timing": diffs, "diff_pct_by_account": {k: round(v, 2) for k, v in acc_diff.items()},
+            "diff_pct_by_week": {w: round(v, 2) for w, v in weeks.items()}, "diff_pct_without_best_week": round(rest, 2)}
+
+
+def run_deep(days, progress=None):
+    t0 = time.time()
+    results, cards = [], []
+    for ph in range(3):
+        checks = []
+        for n, (d, candles, _) in enumerate(days, 1):
+            if progress:
+                progress(f"deep {ph + 1}/3 · engine {n}/{len(days)}")
+            checks.append(engine_checks(candles, ph))
+        rc = [report_card(c, ch) for (_, c, _), ch in zip(days, checks)]
+        n_all, right = sum(r["n"] for r in rc), sum(r["right"] for r in rc)
+        cards.append({"n": n_all, "right": right, "pct": round(right / n_all * 100) if n_all else None,
+                      "avg_pts": round(sum((r["avg_pts"] or 0) * r["n"] for r in rc) / n_all, 2) if n_all else None})
+        res = {}
+        for v in DEEP_VARIANTS:
+            if progress:
+                progress(f"deep {ph + 1}/3 · {v['key']}")
+            res[v["key"]] = continuous_run(days, checks, v["rules"])
+        results.append(res)
+    gaps = [abs(b[1][0][1] - a[1][-1][4]) for a, b in zip(days, days[1:])]
+    avg = {}
+    for v in DEEP_VARIANTS:
+        avg[v["key"]] = {p["key"]: {f: round(sum(r[v["key"]]["accounts"][p["key"]][f] for r in results) / 3, 2)
+                                    for f in ("pnl", "trades", "wins", "held", "held_pnl", "max_dd_pct")}
+                         for p in virtual.PROFILES}
+    return {"version": 1, "kind": "deep", "created_at": config.get_ist_now().isoformat(timespec="seconds"),
+            "from": days[0][0].isoformat(), "to": days[-1][0].isoformat(), "n_days": len(days),
+            "variants": DEEP_VARIANTS, "report": cards, "average": avg,
+            "by_timing": [{k: r[k]["accounts"] for k in r} for r in results],
+            "verdicts": {v["key"]: deep_verdict(results, days, v["key"]) for v in DEEP_VARIANTS[1:]},
+            "overnight_gap_pts": {"avg": round(sum(gaps) / len(gaps), 1), "max": round(max(gaps), 1)} if gaps else None,
+            "elapsed_s": round(time.time() - t0, 1)}
+
+
+def latest_deep(db):
+    """Newest stored deep replay (GET /api/lab/deep)."""
+    status = {k: _state[k] for k in ("running", "trigger", "started_at", "step", "error", "finished_at")}
+    row = _runs(db, deep=True).order_by(LabRun.id.desc()).first()
+    return {"status": status, "result": json.loads(row.payload) if row else None}
+
+
+def _runs(db, deep=False):
+    """Stored lab runs of one kind (deep replays share the table with the daily ones)."""
+    mark = LabRun.payload.like('%"kind": "deep"%')
+    return db.query(LabRun).filter(mark if deep else ~mark)
+
+
 def latest(db):
     """Newest stored lab result plus what the lab is doing now."""
     status = {k: _state[k] for k in ("running", "trigger", "started_at", "step", "error", "finished_at")}
     status["can_run"] = not _quiet(config.get_ist_now())
-    row = db.query(LabRun).order_by(LabRun.id.desc()).first()
+    row = _runs(db).order_by(LabRun.id.desc()).first()
     result = None
     if row:
         try:
