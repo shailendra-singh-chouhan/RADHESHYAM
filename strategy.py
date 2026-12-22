@@ -7,7 +7,7 @@ import math
 import time
 import threading
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import requests
 import yfinance as yf
@@ -89,6 +89,32 @@ def _epoch(v):
         return None
 
 
+_newest = {}          # ticker -> newest quote seen; Yahoo's servers do not all answer with the same day
+
+
+def _last_session(now):
+    """The date the newest Indian price should carry."""
+    d = now.date()
+    if not config.is_trading_day(d) or (now.hour, now.minute) < (9, 17):
+        d -= timedelta(days=1)
+        while not config.is_trading_day(d):
+            d -= timedelta(days=1)
+    return d
+
+
+def _from_minutes(t, old):
+    """Quote built from the last session's 1-minute candles, if they are newer than the quote `old`."""
+    h = t.history(period="1d", interval="1m")
+    h = h[h["Close"] > 0] if not h.empty else h
+    if h.empty:
+        return None
+    last = h.index[-1]
+    if last.timestamp() <= old["ts"] or last.date() <= datetime.fromtimestamp(old["ts"], config.IST).date():
+        return None
+    return {"price": round(float(h["Close"].iloc[-1]), 2), "ts": last.timestamp(), "open": round(float(h["Open"].iloc[0]), 2),
+            "high": round(float(h["High"].max()), 2), "low": round(float(h["Low"].min()), 2), "prev_close": old["price"]}
+
+
 def get_index_quote(ticker: str):
     """{"price", "ts", "open", "high", "low", "prev_close"} for an index, or None.
 
@@ -114,7 +140,19 @@ def get_index_quote(ticker: str):
                         q[k] = round(v, 2)
             elif d < day and float(row["Close"]) > 0:
                 q["prev_close"] = round(float(row["Close"]), 2)
-        return q
+        # On the evening of 22 Dec 2026 even the dated quote was sometimes the previous day's.
+        # Then today's 1-minute candles are used, and an older quote never replaces a newer one.
+        indian = ticker.endswith(".NS") or ticker in ("^NSEI", "^NSEBANK", "^BSESN", "^INDIAVIX")
+        best = _newest.get(ticker)
+        if best and best["ts"] > ts:
+            return dict(best)
+        if indian and day < _last_session(config.get_ist_now()):
+            q = _from_minutes(t, q) or q
+        if best and datetime.fromtimestamp(best["ts"], config.IST).date() == datetime.fromtimestamp(q["ts"], config.IST).date():
+            for k in ("open", "high", "low"):
+                q[k] = q[k] or best[k]            # the daily table may lack today's row for a while
+        _newest[ticker] = q
+        return dict(q)
     except Exception as e:
         logger.error(f"yfinance quote error for {ticker}: {e}")
         return None

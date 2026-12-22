@@ -189,7 +189,7 @@
     </div>
   </div>
   <div class="header-right">
-    <div id="livePill" class="live-pill"><span class="live-dot"></span> LIVE</div>
+    <div id="livePill" class="live-pill"><span class="live-dot"></span> …</div>
     <div class="ist-time" id="istTime">--:--:--</div>
   </div>
 </header>
@@ -249,9 +249,9 @@
   </div>
   <div class="nifty-ohlc">
     <div class="ohlc-item"><div class="ohlc-label">📂 Open (Today)</div><div class="ohlc-val" id="niftyOpen">--</div></div>
-    <div class="ohlc-item"><div class="ohlc-label">🔼 High</div><div class="ohlc-val" id="niftyHigh">Not tracked</div></div>
-    <div class="ohlc-item"><div class="ohlc-label">🔽 Low</div><div class="ohlc-val" id="niftyLow">Not tracked</div></div>
-    <div class="ohlc-item"><div class="ohlc-label">📊 Prev Close</div><div class="ohlc-val" id="niftyPrev">Not tracked</div></div>
+    <div class="ohlc-item"><div class="ohlc-label">🔼 High</div><div class="ohlc-val" id="niftyHigh">--</div></div>
+    <div class="ohlc-item"><div class="ohlc-label">🔽 Low</div><div class="ohlc-val" id="niftyLow">--</div></div>
+    <div class="ohlc-item"><div class="ohlc-label">📊 Prev Close</div><div class="ohlc-val" id="niftyPrev">--</div></div>
   </div>
   <div class="nifty-stats">
     <div class="stat-box"><div class="stat-label">📊 PCR</div><div class="stat-val" id="pcrDisplay">--</div></div>
@@ -406,15 +406,15 @@
 <div class="grid g-2" style="margin-bottom:1rem;">
   <div class="mini-card">
     <div class="mini-header"><div class="mini-name">🏦 BANKNIFTY</div><div class="mini-price" id="miniBnf">--</div></div>
-    <div class="mini-row"><span>📊 RSI</span><span id="bnfRsi">Not tracked</span></div>
-    <div class="mini-row"><span>📏 VWAP</span><span id="bnfVwap">Not tracked</span></div>
-    <div class="mini-row"><span>🌊 Trend</span><span id="bnfTrend">Not tracked</span></div>
+    <div class="mini-row"><span>📊 RSI</span><span id="bnfRsi">--</span></div>
+    <div class="mini-row"><span>📏 VWAP</span><span id="bnfVwap">--</span></div>
+    <div class="mini-row"><span>🌊 Trend</span><span id="bnfTrend">--</span></div>
   </div>
   <div class="mini-card">
     <div class="mini-header"><div class="mini-name">📊 SENSEX</div><div class="mini-price" id="miniSensex">--</div></div>
-    <div class="mini-row"><span>📊 RSI</span><span id="sensexRsi">Not tracked</span></div>
-    <div class="mini-row"><span>📏 VWAP</span><span id="sensexVwap">Not tracked</span></div>
-    <div class="mini-row"><span>🌊 Trend</span><span id="sensexTrend">Not tracked</span></div>
+    <div class="mini-row"><span>📊 RSI</span><span id="sensexRsi">--</span></div>
+    <div class="mini-row"><span>📏 VWAP</span><span id="sensexVwap">--</span></div>
+    <div class="mini-row"><span>🌊 Trend</span><span id="sensexTrend">--</span></div>
   </div>
   <div class="mini-card">
     <div class="mini-header"><div class="mini-name">🛢️ CRUDE (WTI, $)</div><div class="mini-price" id="miniCrude">--</div></div>
@@ -854,7 +854,7 @@ function renderBrief() {
   if (lv.day_high != null) parts.push((L === 'hi' ? 'दिन का उच्च ' : 'Day high ') + fmt.n(lv.day_high, 0));
   if (lv.day_low != null) parts.push((L === 'hi' ? 'निम्न ' : 'Low ') + fmt.n(lv.day_low, 0));
   if (lv.close != null) parts.push((L === 'hi' ? 'अंतिम ' : 'Last ') + fmt.n(lv.close, 0));
-  if (lv.max_pain) parts.push('Max pain ' + fmt.n(lv.max_pain, 0));
+  if (lv.max_pain && (b.context || {}).oi_source === 'NSE_LIVE') parts.push('Max pain ' + fmt.n(lv.max_pain, 0));
   setText('briefLevels', parts.length ? (L === 'hi' ? '📌 स्तर: ' : '📌 Levels: ') + parts.join(' · ') : '');
   setText('briefDisclaimer', (b.disclaimer && b.disclaimer[L]) || '');
 }
