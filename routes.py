@@ -12,6 +12,7 @@ from models import Trade
 from strategy import shared_state
 import trading
 import brief
+import config
 import journal
 import replay
 import scoreboard
@@ -63,6 +64,8 @@ def get_dashboard_data(request: Request, db: Session = Depends(get_db)):
     data = dict(shared_state)
 
     spot = data.get("spot", 0)
+    data.pop("candles", None)                 # served by /api/candles
+    data["phase"] = config.market_phase()
 
     # Active trade PnL — direction aware
     active = data.get("active_trade")
@@ -77,12 +80,12 @@ def get_dashboard_data(request: Request, db: Session = Depends(get_db)):
     # Source labels
     greeks = data.get("greeks", {})
     if greeks and "source" not in greeks:
-        greeks["source"] = "BS_APPROX"
+        greeks["source"] = "UNAVAILABLE"
     data["greeks"] = greeks
 
     oi = data.get("oi_data", {})
     if oi and "source" not in oi:
-        oi["source"] = "FALLBACK_SPOT_ONLY"
+        oi["source"] = "UNAVAILABLE"
     data["oi_data"] = oi
 
     gl = data.get("global", {})
@@ -92,7 +95,7 @@ def get_dashboard_data(request: Request, db: Session = Depends(get_db)):
 
     inst = data.get("institutional_stats", {})
     if inst and "status" not in inst:
-        inst["status"] = "Live"
+        inst["status"] = "UNAVAILABLE"
     data["institutional_stats"] = inst
 
     # Auto-trade status
@@ -121,6 +124,20 @@ def get_dashboard_data(request: Request, db: Session = Depends(get_db)):
         data["risk_message"] = f"Risk OK (Day PnL: ₹{session_pnl:.2f})"
 
     return data
+
+
+@router.get("/api/candles")
+def candles(minutes: int = 5):
+    """Today's (or the last session's) NIFTY candles for the chart, built from 1-minute data."""
+    m, out = max(1, min(minutes, 60)), {}
+    for sec, o, h, l, c in shared_state.get("candles") or []:
+        b = sec // (m * 60)
+        if b in out:
+            x = out[b]
+            x["high"], x["low"], x["close"] = max(x["high"], h), min(x["low"], l), c
+        else:
+            out[b] = {"time": b * m * 60, "open": o, "high": h, "low": l, "close": c}
+    return {"minutes": m, "candles": [out[k] for k in sorted(out)]}
 
 
 @router.get("/api/trades")

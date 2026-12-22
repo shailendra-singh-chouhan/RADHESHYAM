@@ -54,7 +54,7 @@ import math
 import os
 import threading
 
-from sqlalchemy import text
+from sqlalchemy import func, text
 
 import config
 from config import IST, NIFTY_LOT_SIZE
@@ -88,7 +88,8 @@ RULES = {
     "itm_steps": 4,             # up to 4 x 50 pts in the money (loses less to time) if it costs at most half the balance
     "entry_from": "09:45",      # 22 Dec 2026: after 9:30 the early ATR still carried the opening jump (a 105-pt stop on 21 Dec)
     "entry_until": "14:45",
-    "square_off": "15:15",
+    "square_off": "15:25",      # 22 Dec 2026 (was 15:15): NIFTY trades till 15:30, its options till 15:45
+    "overdraft_pct": 100,       # an account may borrow up to this % of its starting money, so that no profile is shut out
     "expiry_entry_until": "13:30",
     "expiry_exit": "15:00",
     # Overnight carry — OFF. Tested in the deep replay (replay.run_deep) before any use.
@@ -140,6 +141,10 @@ CHANGES = [
         {"hi": "परख में फ़ेल, इसलिए चालू नहीं किए: सौदा रात भर रोकना, छोटे खाते के लिए सस्ता (OTM) ऑप्शन", "en": "Tested and rejected: holding trades overnight, a cheaper OTM option for small accounts"},
         {"hi": "हर इंडिकेटर का अलग आभासी खाता (₹25,000), हर परिस्थिति में उसका रिकॉर्ड, और रिफिल रजिस्टर: पैसा कब डाला और क्या फ़ेल हुआ था",
          "en": "A separate virtual account (₹25,000) for every indicator, its record in every situation, and a refill register: when money was added and what had failed"},
+        {"hi": "ओवरड्राफ्ट: हर खाता अपने शुरुआती पैसे के 100% तक उधार लेकर सौदा कर सकता है, ताकि छोटा खाता बाहर न रहे; हर उधार रजिस्टर में", "en": "Overdraft: every account may borrow up to 100% of its starting money, so small ones are not shut out; each use is in the register"},
+        {"hi": "बाज़ार के सही समय: सौदा अब 3:25 तक (पहले 3:15); एक्सपायरी के दिन 1:30 के बाद भी सौदा, पर अगले हफ़्ते के ऑप्शन में; 2027 तक की छुट्टियाँ और छुट्टी से खिसकी एक्सपायरी शामिल", "en": "Correct market times: trades held till 15:25 (was 15:15); on expiry day new trades after 13:30 too, in next week's option; holidays to the end of 2027 and expiries moved by them"},
+        {"hi": "बनावटी आँकड़े हटाए: हर समय 15% IV, बिना डेटा का Max Pain और उसके अलर्ट, 0 को 'Live' FII/DII बताना, शुरुआती RSI 50; जो अभी बना ही नहीं, वे खाने छिपाए", "en": "Removed made-up numbers: fixed 15% IV, Max Pain without data and its alerts, zero FII/DII called Live, default RSI 50; cards that were never built are hidden"},
+        {"hi": "2 नए इंडिकेटर (कल का हाई-लो, BankNifty का साथ) और BankNifty व Sensex पर भी इंडिकेटर का रिकॉर्ड", "en": "2 new indicators (previous day's high/low, BankNifty agreement) and indicator records on BankNifty and Sensex too"},
         {"hi": "हर शुक्रवार करीब 2 साल के डेटा पर बेहतर संकेत की अपने-आप खोज", "en": "Automatic search for a better signal every Friday on about two years of data"}]},
     {"date": "2026-12-21", "items": [
         {"hi": "सुबह की रेंज (ORB) अब 9:15–9:30 की असली रेंज से; सुबह की उछाल वाली कैंडल स्टॉप के हिसाब से बाहर", "en": "Opening range now the real 9:15–9:30; the opening jump candle left out of the stop"},
@@ -151,7 +156,7 @@ REASONS = {
     "sl": {"hi": "स्टॉप-लॉस", "en": "stop-loss"},
     "trail": {"hi": "ट्रेलिंग स्टॉप", "en": "trailing stop"},
     "reverse": {"hi": "उल्टा संकेत", "en": "opposite signal"},
-    "time": {"hi": "3:15 पर बंद", "en": "3:15 square-off"},
+    "time": {"hi": "दिन के अंत में बंद", "en": "end-of-day square-off"},
     "stale": {"hi": "पिछले दिन का सौदा", "en": "carried from earlier day"},
     "expiry": {"hi": "एक्सपायरी दिन 3:00 पर बंद", "en": "expiry-day exit at 3:00"},
 }
@@ -176,7 +181,6 @@ _last = {"atr": None, "vix": None, "spot": None, "at": None}   # latest market v
 SESSION_SHARE = 0.75
 SESSION_S = 375 * 60
 IV_FACTOR = 0.90            # weekly ATM volatility against India VIX (a 30-day figure), from the same prices
-HOLIDAYS = {dt.date(2026, 12, 25)}   # weekdays without trading; add new ones when NSE publishes them
 MIN_T = 15 * 60 / SESSION_S * SESSION_SHARE / 252
 
 
@@ -209,15 +213,28 @@ def bs_price(spot, strike, t_years, iv_pct, opt, R=None):
 
 def next_expiry(now, R=None):
     """Date of this week's / next week's NIFTY weekly expiry (15:30 IST)."""
-    days = ((R or RULES)["expiry_weekday"] - now.weekday()) % 7
-    d = now.date() + dt.timedelta(days=days)
-    if days == 0 and now.time() >= dt.time(15, 30):
+    R = R or RULES
+    d = now.date() + dt.timedelta(days=(R["expiry_weekday"] - now.weekday()) % 7)
+    while True:
+        e = d
+        while not config.is_trading_day(e):
+            e -= dt.timedelta(days=1)           # a holiday moves the expiry to the trading day before
+        if e > now.date() or (e == now.date() and now.time() < dt.time(15, 30)):
+            return e
         d += dt.timedelta(days=7)
-    return d
+
+
+def contract_expiry(now, R=None):
+    """The contract a NEW trade uses: from expiry_entry_until on expiry day, next week's, which
+    trades on normally (till 15:45), instead of the one that is about to be settled."""
+    e = next_expiry(now, R)
+    if e == now.date() and now.time() >= _hm((R or RULES)["expiry_entry_until"]):
+        return next_expiry(now + dt.timedelta(days=1), R)
+    return e
 
 
 def _trading_day(d):
-    return d.weekday() < 5 and d not in HOLIDAYS
+    return config.is_trading_day(d)
 
 
 def _years_to(expiry, now):
@@ -291,14 +308,14 @@ def _charges(premium_in, premium_out, qty, R=None):
     return R["brokerage_rs"] + R["charges_pct"] / 100 * (premium_in + premium_out) * qty
 
 
-def plan_trade(equity, direction, spot, atr, vix, now, R=None, stop_pts=None):
+def plan_trade(equity, direction, spot, atr, vix, now, R=None, stop_pts=None, cash=None):
     """Work out one practical trade, or (None, reason). ATM strike; with otm_steps set and
     too little cash for 1 ATM lot, the nearest cheaper out-of-the-money strike (50-pt steps)
     that 1 lot fits into — what a small account can actually buy."""
     R = R or RULES
     opt = "CE" if direction == "LONG" else "PE"
     atm = int(round(spot / 50) * 50)
-    expiry = next_expiry(now, R)
+    expiry = contract_expiry(now, R)
     t = _years_to(expiry, now)
     iv = float(vix) if vix and vix > 0 else R["default_iv"]
     r_pts = max(stop_pts or R["sl_atr_mult"] * atr, R["sl_min_pts"])
@@ -307,12 +324,13 @@ def plan_trade(equity, direction, spot, atr, vix, now, R=None, stop_pts=None):
     stop = spot - r_pts if direction == "LONG" else spot + r_pts
     slip = R["slippage_pts"]
     lot = NIFTY_LOT_SIZE
+    cash = equity if cash is None else cash     # own money + overdraft; the risk target stays 1% of own money
     for k in range(-int(R.get("itm_steps") or 0), int(R.get("otm_steps") or 0) + 1):
         strike = atm + 50 * k if direction == "LONG" else atm - 50 * k
         premium = round(bs_price(spot, strike, t, iv, opt, R) + slip, 2)
-        if k < 0 and premium * lot > 0.5 * equity:
+        if k < 0 and premium * lot > 0.5 * cash:
             continue                               # in the money only when it leaves half the balance free
-        lots_cash = int((equity - R["cash_buffer_rs"]) // (premium * lot * (1 + R["charges_pct"] / 100)))
+        lots_cash = int((cash - R["cash_buffer_rs"]) // (premium * lot * (1 + R["charges_pct"] / 100)))
         if lots_cash >= 1:
             break
     else:
@@ -325,13 +343,14 @@ def plan_trade(equity, direction, spot, atr, vix, now, R=None, stop_pts=None):
     risk_rs = round(lots * loss_per_lot + R["brokerage_rs"], 2)
     return {"opt": opt, "strike": strike, "expiry": expiry, "iv": round(iv, 2), "atr": round(atr, 2),
             "risk_pts": round(r_pts, 2), "stop": round(stop, 2), "premium": premium, "lots": lots,
-            "qty": lots * lot, "risk_rs": risk_rs, "otm": k > 0,
-            "risk_pct": round(risk_rs / equity * 100, 2) if equity else None}, None
+            "qty": lots * lot, "risk_rs": risk_rs, "otm": k > 0, "itm": -50 * k if k < 0 else 0,
+            "need": round(lots * premium * lot * (1 + R["charges_pct"] / 100) + R["cash_buffer_rs"], 2),
+            "risk_pct": round(risk_rs / equity * 100, 2) if equity > 0 else None}, None
 
 
 def _atm_cost(direction, spot, vix, now, R):
     """Cash one ATM lot needs."""
-    p = bs_price(spot, int(round(spot / 50) * 50), _years_to(next_expiry(now, R), now), vix, "CE" if direction == "LONG" else "PE", R)
+    p = bs_price(spot, int(round(spot / 50) * 50), _years_to(contract_expiry(now, R), now), vix, "CE" if direction == "LONG" else "PE", R)
     return (p + R["slippage_pts"]) * NIFTY_LOT_SIZE * (1 + R["charges_pct"] / 100) + R["cash_buffer_rs"]
 
 
@@ -465,13 +484,13 @@ def on_signal(db_session_factory, signal: dict, spot: float, candles=None, vix=N
         _last.update(atr=atr, vix=vix, spot=spot, at=now.isoformat(timespec="seconds"))
     if now.weekday() >= 5:
         return
-    entry_from, entry_until, _, expiry_until, _ = _times(R)
+    entry_from, entry_until, _, _, _ = _times(R)
     sig = str((signal or {}).get("signal", "WAIT"))
     conf = int((signal or {}).get("confidence", 0) or 0)
     strong = sig in ("LONG", "SHORT") and conf >= R["min_confidence"]
     reverse = sig in ("LONG", "SHORT") and conf >= max(R["min_confidence"], R["reverse_min_confidence"])
     last_s = candles[-1][0] if candles else None
-    until = expiry_until if next_expiry(now, R) == now.date() else entry_until
+    until = entry_until                        # on expiry day after 13:30 the next week's contract is used
     can_enter = bool(strong and atr and entry_from <= now.time() <= until and _fresh(last_s, now)
                      and not chasing(sig, spot, candles, atr, R))
     with (contextlib.nullcontext() if replay else _lock):
@@ -489,16 +508,20 @@ def on_signal(db_session_factory, signal: dict, spot: float, candles=None, vix=N
                     t = None
                 if t is not None or not can_enter or acc.day_stop or _cooling(acc, now, R):
                     continue
-                plan, why = plan_trade(acc.equity, sig, spot, atr, vix, now, R, signal.get("stop_pts"))
+                limit = acc.start_capital * (R.get("overdraft_pct") or 0) / 100
+                plan, why = plan_trade(acc.equity, sig, spot, atr, vix, now, R, signal.get("stop_pts"), acc.equity + limit)
                 if plan is None and why == "cash" and not replay:
                     # refill, and write in the register what had failed
                     import scoreboard
                     scoreboard.refill_plan_account(db, acc, _atm_cost(sig, spot, vix, now, R), now)
-                    plan, why = plan_trade(acc.equity, sig, spot, atr, vix, now, R, signal.get("stop_pts"))
+                    plan, why = plan_trade(acc.equity, sig, spot, atr, vix, now, R, signal.get("stop_pts"), acc.equity + limit)
                 if plan is None:
                     acc.note = why
                     continue
                 acc.note = None
+                if plan["need"] > acc.equity and not replay:
+                    import scoreboard
+                    scoreboard.log_overdraft(db, "od_plan", acc, plan["need"], now)
                 trade = VirtualTrade(
                     account_key=acc.key, direction=sig, opt_type=plan["opt"], strike=plan["strike"],
                     expiry=plan["expiry"], lots=plan["lots"], qty=plan["qty"], iv=plan["iv"], atr=plan["atr"],
@@ -519,7 +542,7 @@ def on_signal(db_session_factory, signal: dict, spot: float, candles=None, vix=N
 
 
 def on_price(db_session_factory, spot: float, vix=None, now=None, rules=None, replay=False):
-    """Every price poll (15 s): move stops (breakeven, ATR trail), stop-outs, 15:15 square-off."""
+    """Every price poll (15 s): move stops (breakeven, ATR trail), stop-outs, end-of-day square-off."""
     if not db_session_factory or not spot or spot <= 0 or not (ENABLED or replay):
         return
     R = rules or RULES
@@ -605,6 +628,17 @@ def summary(db, spot: float = 0, vix=None, now=None):
     accs = {a.key: a for a in db.query(VirtualAccount).all()}
     trades = db.query(VirtualTrade).order_by(VirtualTrade.id.desc()).all()
     atr = _last.get("atr")
+    stop_pts = _last.get("stop_pts")
+    if spot and not stop_pts:
+        import breakout
+        try:
+            c = breakout.today_context(now)
+            stop_pts = round(breakout.STOP_ADR * c["adr"], 2) if c else None
+        except Exception as e:
+            logger.error(f"Virtual: context error: {e}")
+    ods = {}
+    for k, n in db.query(Refill.account_key, func.count(Refill.id)).filter(Refill.kind == "od_plan").group_by(Refill.account_key):
+        ods[k] = n
     refilled = {}
     for r in db.query(Refill).filter(Refill.kind == "plan").all():
         x = refilled.setdefault(r.account_key, [0, 0.0])
@@ -631,15 +665,18 @@ def summary(db, spot: float = 0, vix=None, now=None):
                     "risk_rs": o.risk_rs,
                     "live_pnl_rs": round((lp - o.entry_premium) * o.qty - _charges(o.entry_premium, lp, o.qty), 2) if lp else None}
         est = None
-        if spot and atr:
-            plan, why = plan_trade(a.equity, "LONG", spot, atr, vix, now, stop_pts=_last.get("stop_pts"))
-            est = ({"lots": plan["lots"], "premium": plan["premium"], "risk_rs": plan["risk_rs"], "risk_pct": plan["risk_pct"]}
+        limit = a.start_capital * RULES["overdraft_pct"] / 100
+        if spot and (atr or stop_pts):
+            plan, why = plan_trade(a.equity, "LONG", spot, atr or 0, vix, now, stop_pts=stop_pts, cash=a.equity + limit)
+            est = ({"lots": plan["lots"], "premium": plan["premium"], "risk_rs": plan["risk_rs"], "risk_pct": plan["risk_pct"],
+                    "need": plan["need"], "itm": plan["itm"], "overdraft_rs": round(max(0.0, plan["need"] - a.equity), 2)}
                    if plan else {"lots": 0, "why": NOTES.get(why)})
         span = p["target"] - p["start"]
         stop = a.day_stop if a.day == today else None
         out.append({
             "key": p["key"], "stage": p["stage"], "plan": p["plan"], "not_simulated": p["not_simulated"],
             "start": p["start"], "target": p["target"], "equity": round(a.equity, 2),
+            "overdraft_limit": round(limit, 2), "overdrafts": ods.get(p["key"], 0),
             "refills": refilled.get(p["key"], [0, 0])[0], "refilled_rs": round(refilled.get(p["key"], [0, 0])[1], 2),
             "return_pct": round((a.equity - refilled.get(p["key"], [0, 0])[1] - p["start"]) / p["start"] * 100, 2),   # refills are not profit
             "progress_pct": round(max(0.0, min(100.0, (a.equity - p["start"]) / span * 100)), 1) if span else 0,
@@ -662,6 +699,6 @@ def summary(db, spot: float = 0, vix=None, now=None):
                "entry_time": _fmt_ts(t.entry_ts)} for t in trades[:12]]
     return {"enabled": ENABLED, "model": MODEL, "run": 2, "previous_run": _previous_run(db),
             "rules": RULES, "changes": CHANGES, "lot_size": NIFTY_LOT_SIZE,
-            "market": {"spot": spot or None, "vix": vix, "atr": atr, "expiry": next_expiry(now).isoformat(), "status": _last.get("status")},
+            "market": {"spot": spot or None, "vix": vix, "atr": atr, "expiry": next_expiry(now).isoformat(), "status": _last.get("status"), "phase": config.market_phase(now)},
             "accounts": out, "recent": recent, "disclaimer": DISCLAIMER,
             "as_of": now.isoformat(timespec="seconds")}

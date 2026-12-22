@@ -196,7 +196,7 @@
 
 <div id="swingBanner" class="swing-banner" style="display:none;">
   <span style="font-size:1.3rem;">📊</span>
-  <div><strong>Intraday Market Closed</strong> — Signal & levels remain valid for <strong>swing / weekly expiry</strong> positions. <span style="color:var(--text-dim);">PCR, Max Pain, VIX, Greeks are always valid for strike selection.</span></div>
+  <div><strong id="phaseText">बाज़ार बंद</strong> <span style="color:var(--text-dim);">· दिख रहे भाव पिछले सत्र के हैं · prices are from the last session</span></div>
 </div>
 
 <div class="sessions">
@@ -207,14 +207,14 @@
 </div>
 
 <div class="cap-row">
-  <div class="cap-item"><span class="cap-label">💼 Capital</span><span class="cap-val" id="capitalDisplay">--</span></div>
+  <div class="cap-item"><span class="cap-label">💼 Virtual capital (5)</span><span class="cap-val" id="capitalDisplay">--</span></div>
   <div class="cap-item"><span class="cap-label">📈 Today P&L</span><span class="cap-val up" id="todayPnl">--</span></div>
   <div class="cap-item"><span class="cap-label">🎯 Win Rate</span><span class="cap-val" id="winRateDisplay">--</span></div>
   <div class="cap-item"><span class="cap-label">📊 Trades</span><span class="cap-val" id="tradesDisplay">--</span></div>
-  <div class="cap-item"><span class="cap-label">🛑 Max Risk/Trade</span><span class="cap-val">₹2,000</span></div>
-  <div class="cap-item"><span class="cap-label">⛔ Daily Loss Limit</span><span class="cap-val">₹5,000</span></div>
+  <div class="cap-item"><span class="cap-label">🛑 Risk target / trade</span><span class="cap-val">1%</span></div>
+  <div class="cap-item"><span class="cap-label">💳 Overdraft</span><span class="cap-val" id="odDisplay">--</span></div>
 </div>
-<div class="card" style="margin-bottom:1rem;padding:0.75rem 1rem;">
+<div hidden><div class="card" style="margin-bottom:1rem;padding:0.75rem 1rem;">
   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
     <span style="font-size:0.85rem;font-weight:600;">🎯 Daily Risk Used</span>
     <span style="font-size:0.85rem;font-weight:700;" id="riskUsed">--</span>
@@ -222,7 +222,7 @@
   <div style="height:8px;background:var(--border);border-radius:4px;margin-top:0.4rem;overflow:hidden;">
     <div id="riskBar" style="width:0%;background:linear-gradient(90deg,var(--green),var(--yellow));border-radius:4px;height:100%;"></div>
   </div>
-</div>
+</div></div>
 
 <div class="ticker-bar">
   <div class="ticker-item"><div class="ticker-name">🔵 NIFTY</div><div class="ticker-price" id="tickerNifty">--</div><div class="ticker-change" id="tickerNiftyCh">--</div></div>
@@ -329,9 +329,9 @@
   <div class="chart-header">
     <div class="chart-title">📈 LIVE CANDLE CHART</div>
     <div class="chart-tabs">
-      <div class="chart-tab active">1M</div>
-      <div class="chart-tab">5M</div>
-      <div class="chart-tab">15M</div>
+      <div class="chart-tab" data-m="1">1M</div>
+      <div class="chart-tab active" data-m="5">5M</div>
+      <div class="chart-tab" data-m="15">15M</div>
     </div>
   </div>
   <canvas id="candleChart" class="chart-canvas"></canvas>
@@ -355,18 +355,6 @@
     <div class="sm-card"><div class="sm-icon">🏛️</div><div><div class="sm-title">DII Net Activity</div><div class="sm-desc" id="diiDesc">--</div><div class="sm-tag tag-y" id="diiTag">--</div></div></div>
     <div class="sm-card"><div class="sm-icon">📦</div><div><div class="sm-title">OI Long Buildup</div><div class="sm-desc" id="oiBuildDesc">--</div><div class="sm-tag tag-y" id="oiBuildTag">--</div></div></div>
     <div class="sm-card"><div class="sm-icon">💰</div><div><div class="sm-title">Put Writing</div><div class="sm-desc" id="putWriteDesc">--</div><div class="sm-tag tag-y" id="putWriteTag">--</div></div></div>
-    <div class="sm-card"><div class="sm-icon">⚡</div><div><div class="sm-title">Gamma Exposure (GEX)</div><div class="sm-desc" id="gexDesc">Not computed by backend yet.</div><div class="sm-tag tag-y">--</div></div></div>
-  </div>
-</div>
-
-<div class="card" style="margin-bottom:1rem;">
-  <div class="card-title">🧠 Theory & Science — Pro Concepts</div>
-  <div class="theory-grid">
-    <div class="theory-card"><div class="theory-label">📐 Wyckoff Theory</div><div class="theory-title">--</div><div class="theory-text">Live phase-detection not implemented in backend yet.</div></div>
-    <div class="theory-card"><div class="theory-label">🎯 ICT Concepts</div><div class="theory-title">--</div><div class="theory-text">Order block / FVG detection not implemented in backend yet.</div></div>
-    <div class="theory-card"><div class="theory-label">🌊 Elliott Wave</div><div class="theory-title">--</div><div class="theory-text">Wave counting not implemented in backend yet.</div></div>
-    <div class="theory-card"><div class="theory-label">📊 Market Structure</div><div class="theory-title">--</div><div class="theory-text">BOS/CHOCH detection not implemented in backend yet.</div></div>
-    <div class="theory-card"><div class="theory-label">🧲 Options Gamma</div><div class="theory-title">--</div><div class="theory-text">Real gamma exposure not implemented in backend yet.</div></div>
   </div>
 </div>
 
@@ -386,10 +374,6 @@
 
 <div class="grid g-2" style="margin-bottom:1rem;">
   <div class="card">
-    <div class="card-title">📰 News & Market Impact <span class="tag tag-y">NOT CONNECTED</span></div>
-    <div id="newsContainer"><div style="color:var(--text-dim);text-align:center;padding:1rem;">News feed not connected to backend yet.</div></div>
-  </div>
-  <div class="card">
     <div class="card-title">🚨 Live Alert Feed <span class="tag tag-b">BACKEND</span></div>
     <div id="alertsContainer"><div style="color:var(--text-dim);text-align:center;padding:1rem;">No alerts yet.</div></div>
   </div>
@@ -400,7 +384,6 @@
     <div class="card-title">⚡ Greeks & IV <span class="tag tag-b">ATM</span></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-top:0.5rem;">
       <div class="ohlc-item"><div class="ohlc-label">IV (ATM)</div><div class="ohlc-val" id="greekIv">--</div></div>
-      <div class="ohlc-item"><div class="ohlc-label">IV Rank</div><div class="ohlc-val" id="greekIvRank">Not computed</div></div>
       <div class="ohlc-item"><div class="ohlc-label">⚡ Gamma</div><div class="ohlc-val" id="greekGamma">--</div></div>
       <div class="ohlc-item"><div class="ohlc-label">⏳ Theta/day</div><div class="ohlc-val" id="greekTheta">--</div></div>
       <div class="ohlc-item"><div class="ohlc-label">🌊 Vega</div><div class="ohlc-val" id="greekVega">--</div></div>
@@ -415,17 +398,8 @@
       <div class="row-flex" style="padding:0.5rem 0;border-bottom:1px solid var(--border);"><span style="color:var(--text-dim);font-size:0.85rem;">🔴 Call OI</span><span style="font-weight:700;font-family:monospace;" id="oiCall">--</span></div>
       <div class="row-flex" style="padding:0.5rem 0;border-bottom:1px solid var(--border);"><span style="color:var(--text-dim);font-size:0.85rem;">🟢 Put OI</span><span style="font-weight:700;font-family:monospace;" id="oiPut">--</span></div>
       <div class="row-flex" style="padding:0.5rem 0;border-bottom:1px solid var(--border);"><span style="color:var(--text-dim);font-size:0.85rem;">😰 Max Pain</span><span style="font-weight:700;font-family:monospace;" id="oiMaxPain">--</span></div>
-      <div class="row-flex" style="padding:0.5rem 0;border-bottom:1px solid var(--border);"><span style="color:var(--text-dim);font-size:0.85rem;">🎯 Key Resistance</span><span style="font-weight:700;font-family:monospace;">Not computed</span></div>
-      <div class="row-flex" style="padding:0.5rem 0;"><span style="color:var(--text-dim);font-size:0.85rem;">🛡️ Key Support</span><span style="font-weight:700;font-family:monospace;">Not computed</span></div>
     </div>
     <div style="margin-top:0.5rem;font-size:0.7rem;color:var(--text-dim);">Source: <span id="oiSource">--</span></div>
-  </div>
-</div>
-
-<div class="card" style="margin-bottom:1rem;">
-  <div class="card-title">🕯️ Candle Patterns</div>
-  <div class="sm-grid">
-    <div class="sm-card"><div class="sm-icon">🔨</div><div><div class="sm-title">Pattern detection</div><div class="sm-desc">Not implemented in backend yet.</div><div class="sm-tag tag-y">--</div></div></div>
   </div>
 </div>
 
@@ -434,41 +408,22 @@
     <div class="mini-header"><div class="mini-name">🏦 BANKNIFTY</div><div class="mini-price" id="miniBnf">--</div></div>
     <div class="mini-row"><span>📊 RSI</span><span id="bnfRsi">Not tracked</span></div>
     <div class="mini-row"><span>📏 VWAP</span><span id="bnfVwap">Not tracked</span></div>
-    <div class="mini-row"><span>📈 OI</span><span id="bnfOi">Not tracked</span></div>
     <div class="mini-row"><span>🌊 Trend</span><span id="bnfTrend">Not tracked</span></div>
-    <div class="mini-signal" id="bnfSignal" style="background:var(--yellow-dim);color:var(--yellow);">No per-instrument signal yet</div>
   </div>
   <div class="mini-card">
     <div class="mini-header"><div class="mini-name">📊 SENSEX</div><div class="mini-price" id="miniSensex">--</div></div>
     <div class="mini-row"><span>📊 RSI</span><span id="sensexRsi">Not tracked</span></div>
     <div class="mini-row"><span>📏 VWAP</span><span id="sensexVwap">Not tracked</span></div>
-    <div class="mini-row"><span>📈 OI</span><span id="sensexOi">Not tracked</span></div>
     <div class="mini-row"><span>🌊 Trend</span><span id="sensexTrend">Not tracked</span></div>
-    <div class="mini-signal" id="sensexSignal" style="background:var(--yellow-dim);color:var(--yellow);">No per-instrument signal yet</div>
   </div>
   <div class="mini-card">
-    <div class="mini-header"><div class="mini-name">🛢️ CRUDE OIL</div><div class="mini-price" id="miniCrude">--</div></div>
-    <div class="mini-row"><span>📊 RSI</span><span id="crudeRsi">Not tracked</span></div>
-    <div class="mini-row"><span>📈 Trend</span><span id="crudeTrend">Not tracked</span></div>
-    <div class="mini-row"><span>🌍 Impact</span><span id="crudeImpact">Not tracked</span></div>
-    <div class="mini-row"><span>📏 Level</span><span id="crudeLevel">--</span></div>
-    <div class="mini-signal" id="crudeSignal" style="background:var(--yellow-dim);color:var(--yellow);">No per-instrument signal yet</div>
+    <div class="mini-header"><div class="mini-name">🛢️ CRUDE (WTI, $)</div><div class="mini-price" id="miniCrude">--</div></div>
   </div>
   <div class="mini-card">
-    <div class="mini-header"><div class="mini-name">🥇 MCX GOLD</div><div class="mini-price" id="miniGold">--</div></div>
-    <div class="mini-row"><span>📊 RSI</span><span id="goldRsi">Not tracked</span></div>
-    <div class="mini-row"><span>📈 Trend</span><span id="goldTrend">Not tracked</span></div>
-    <div class="mini-row"><span>🛡️ Support</span><span id="goldSupport">--</span></div>
-    <div class="mini-row"><span>🎯 Target</span><span id="goldTarget">--</span></div>
-    <div class="mini-signal" id="goldSignal" style="background:var(--yellow-dim);color:var(--yellow);">No per-instrument signal yet</div>
+    <div class="mini-header"><div class="mini-name">🥇 GOLD (COMEX, $)</div><div class="mini-price" id="miniGold">--</div></div>
   </div>
   <div class="mini-card">
-    <div class="mini-header"><div class="mini-name">🥈 MCX SILVER</div><div class="mini-price" id="miniSilver">--</div></div>
-    <div class="mini-row"><span>📊 RSI</span><span id="silverRsi">Not tracked</span></div>
-    <div class="mini-row"><span>📈 Trend</span><span id="silverTrend">Not tracked</span></div>
-    <div class="mini-row"><span>🎯 Target</span><span id="silverTarget">--</span></div>
-    <div class="mini-row"><span>🛑 SL</span><span id="silverSl">--</span></div>
-    <div class="mini-signal" id="silverSignal" style="background:var(--yellow-dim);color:var(--yellow);">No per-instrument signal yet</div>
+    <div class="mini-header"><div class="mini-name">🥈 SILVER (COMEX, $)</div><div class="mini-price" id="miniSilver">--</div></div>
   </div>
 </div>
 
@@ -483,18 +438,6 @@
   </div>
 </div>
 
-<div class="whatsapp-box">
-  <div class="whatsapp-title">📱 WhatsApp Alert Setup</div>
-  <div style="font-size:0.8rem;color:var(--text-dim);margin-top:0.3rem;">1️⃣ callmebot.com pe jaao — Free WhatsApp API · 2️⃣ Number register karo → API key · 3️⃣ Groww API + CallMeBot = Real-time alerts 🔔 · 4️⃣ Jadui Spot detect → turant WhatsApp!</div>
-  <div class="whatsapp-steps">
-    <div class="step">1️⃣ callmebot.com</div>
-    <div class="step">2️⃣ Register Number</div>
-    <div class="step">3️⃣ Get API Key</div>
-    <div class="step">4️⃣ Connect to Groww</div>
-    <div class="step">5️⃣ Get Alerts! 🚀</div>
-  </div>
-</div>
-
 <div class="card" style="margin-bottom:1rem;">
   <div class="card-title">🌍 Global Markets <span class="tag tag-b">YAHOO</span></div>
   <div class="grid g-3" style="margin-top:0.5rem;">
@@ -505,22 +448,8 @@
   <div style="margin-top:0.5rem;font-size:0.75rem;color:var(--text-dim);">Source: <span id="globalSource">--</span></div>
 </div>
 
-<div class="card" style="margin-bottom:1rem;">
-  <div class="card-title">🎯 Top Strikes by OI</div>
-  <table style="width:100%;border-collapse:collapse;font-size:0.8rem;margin-top:0.5rem;">
-    <thead><tr style="border-bottom:1px solid var(--border);">
-      <th style="text-align:left;padding:0.5rem;color:var(--text-dim);font-size:0.7rem;text-transform:uppercase;">Strike</th>
-      <th style="text-align:right;padding:0.5rem;color:var(--text-dim);font-size:0.7rem;text-transform:uppercase;">CE OI</th>
-      <th style="text-align:right;padding:0.5rem;color:var(--text-dim);font-size:0.7rem;text-transform:uppercase;">PE OI</th>
-      <th style="text-align:right;padding:0.5rem;color:var(--text-dim);font-size:0.7rem;text-transform:uppercase;">LTP</th>
-    </tr></thead>
-    <tbody id="strikesTable"><tr><td colspan="4" style="text-align:center;padding:1rem;color:var(--text-dim);">Per-strike OI table not provided by backend yet.</td></tr></tbody>
-  </table>
-</div>
-
 <div class="footer">
-  ⏱️ Last Updated: <span id="lastUpdated">--</span> · Data source: <span id="footerSource">--</span> · Polls every 5 sec (continues even when market is closed)<br>
-  <span style="color:var(--yellow);">Intraday closed? Swing levels & Greeks still valid for weekly expiry ↓</span>
+  ⏱️ Last Updated: <span id="lastUpdated">--</span> · Data source: <span id="footerSource">--</span> · Polls every 5 sec (continues even when market is closed)
 </div>
 
 </div>
@@ -535,7 +464,7 @@
 
 const POLL_MS = 5000;
 let _lastData = null;
-let _lastCandles = null;
+let _lastCandles = null, _chartMin = 5;
 
 function setText(id, text) {
   const el = document.getElementById(id);
@@ -731,6 +660,12 @@ function populateAll(d) {
   // === MINI CARDS (price only — no per-instrument indicators from backend) ===
   setText('miniBnf', fmt.n(d.banknifty));
   setText('miniSensex', fmt.n(d.sensex));
+  [['bnf', 'banknifty'], ['sensex', 'sensex']].forEach(([id, k]) => {
+    const o = (d.others || {})[k];
+    setText(id + 'Rsi', o ? o.rsi : '--');
+    setText(id + 'Vwap', o ? fmt.n(o.vwap, 0) + (o.spot > o.vwap ? ' ▲' : ' ▼') : '--');
+    setText(id + 'Trend', o ? (o.trend > 0 ? '▲' : o.trend < 0 ? '▼' : '–') : '--');
+  });
   setText('miniCrude', d.crudeoil != null ? '$' + fmt.n(d.crudeoil) : '--');
   setText('miniGold', d.gold != null ? '$' + fmt.n(d.gold) : '--');
   setText('miniSilver', d.silver != null ? '$' + fmt.n(d.silver) : '--');
@@ -747,7 +682,7 @@ function populateAll(d) {
         return `<div class="stock-row">
           <span class="stock-name">${stockIcons[k] || '🏢'} ${stockNames[k] || k}</span>
           <span class="stock-price">₹${fmt.n(s.ltp)}</span>
-          <span class="stock-signal tag-b">LIVE</span>
+          <span class="stock-signal tag-b">${d.market_status === 'OPEN' ? 'LIVE' : 'बंद भाव'}</span>
         </div>`;
       }).join('');
     } else {
@@ -780,15 +715,6 @@ function populateAll(d) {
   }
 
   // === P&L / RISK ===
-  const pnlEl = document.getElementById('todayPnl');
-  if (pnlEl) {
-    const pnl = d.session_pnl_rs;
-    pnlEl.textContent = pnl != null ? (pnl >= 0 ? '+' : '') + '₹' + fmt.n(Math.abs(pnl)) : '--';
-    pnlEl.className = 'cap-val ' + (pnl >= 0 ? 'up' : 'down');
-  }
-  setText('winRateDisplay', d.win_rate != null ? d.win_rate + '%' : '--');
-  setText('tradesDisplay', d.total_trades != null ? d.total_trades : '--');
-  setText('capitalDisplay', '--'); // not provided by backend
   if (d.session_pnl_rs != null) {
     const riskUsed = Math.min(100, Math.abs(d.session_pnl_rs) / 5000 * 100);
     setText('riskUsed', Math.round(riskUsed) + '%');
@@ -814,9 +740,14 @@ function populateAll(d) {
   const swingBanner = document.getElementById('swingBanner');
   if (swingBanner) swingBanner.style.display = (d.market_status === 'OPEN') ? 'none' : 'flex';
 
+  if (d.phase) setText('phaseText', d.phase.hi + ' · ' + d.phase.en);
   drawCandles();
 }
 
+document.querySelectorAll('.chart-tab').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.chart-tab').forEach(x => x.classList.toggle('active', x === b));
+  _chartMin = +b.dataset.m; _lastCandles = null; drawCandles();
+}));
 async function drawCandles() {
   const c = document.getElementById('candleChart');
   if (!c) return;
@@ -827,12 +758,9 @@ async function drawCandles() {
   ctx.strokeStyle = 'rgba(255,255,255,0.03)'; ctx.lineWidth = 1;
   for (let i=0; i<5; i++) { ctx.beginPath(); ctx.moveTo(0, h*i/5); ctx.lineTo(w, h*i/5); ctx.stroke(); }
 
-  // No /api/candles endpoint exists yet on the backend — rather than fabricate
-  // a chart, show an honest waiting message. This does not affect any other
-  // part of the dashboard.
   let candles = _lastCandles;
   try {
-    const res = await fetch('/api/candles');
+    const res = await fetch('/api/candles?minutes=' + _chartMin);
     if (res.ok) {
       const d = await res.json();
       if (d.candles && d.candles.length > 0) {
@@ -845,7 +773,7 @@ async function drawCandles() {
   if (!candles || candles.length === 0) {
     ctx.fillStyle = 'rgba(255,255,255,0.4)';
     ctx.font = '13px sans-serif';
-    ctx.fillText('Candle chart endpoint (/api/candles) not implemented yet.', 20, h/2);
+    ctx.fillText('इस सत्र की कैंडल अभी नहीं आईं · no candles yet', 20, h/2);
     return;
   }
 
@@ -961,7 +889,7 @@ const VIRTUAL_POLL_MS = 60000;
 let _virtual = null;
 const V_TXT = {
   en: { title: 'Virtual Accounts · 1000% Plan', tag: 'VIRTUAL ₹',
-        rules: r => r.engine === 'breakout60' ? `One trade a day at most: the first hour's range (9:15–10:15) must break at a full hour (11:15–14:15) in the direction of the daily trend · NIFTY weekly option buy, up to ${r.itm_steps * 50} points in the money when the balance allows · stop a quarter of the average daily range, no trailing, held to ${r.square_off} (expiry day ${r.expiry_exit}) · aim ${r.risk_pct}% risk, at least 1 lot · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · prices estimated, matched to real ones` : `NIFTY weekly ATM option buy (LONG → CE, SHORT → PE) · price: Black-Scholes + India VIX (estimate) · stop ${r.sl_atr_mult}×ATR(${r.atr_minutes}-min) on NIFTY (no cap), breakeven at +${r.breakeven_at_r}R, then ATR trailing · no fixed target · aim ${r.risk_pct}% risk, at least 1 lot · opposite signal closes only at ${r.reverse_min_confidence}/6 · ${r.cooldown_min}-min cool-down after each exit · no trade cap, no daily loss stop · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · entries at ${r.min_confidence}/6 or more, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, none within ${r.no_chase_atr}×ATR of the day's low (SHORT) / high (LONG)` : ''}, square-off ${r.square_off} · expiry day (Tue): entries till ${r.expiry_entry_until}, out by ${r.expiry_exit}`,
+        rules: r => r.engine === 'breakout60' ? `One trade a day at most: the first hour's range (9:15–10:15) must break at a full hour (11:15–14:15) in the direction of the daily trend · NIFTY weekly option buy, up to ${r.itm_steps * 50} points in the money when the balance allows · stop a quarter of the average daily range, no trailing, held to ${r.square_off} (an expiring option to ${r.expiry_exit}; new trades after ${r.expiry_entry_until} that day use next week's option) · overdraft up to ${r.overdraft_pct}% · aim ${r.risk_pct}% risk, at least 1 lot · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · prices estimated, matched to real ones` : `NIFTY weekly ATM option buy (LONG → CE, SHORT → PE) · price: Black-Scholes + India VIX (estimate) · stop ${r.sl_atr_mult}×ATR(${r.atr_minutes}-min) on NIFTY (no cap), breakeven at +${r.breakeven_at_r}R, then ATR trailing · no fixed target · aim ${r.risk_pct}% risk, at least 1 lot · opposite signal closes only at ${r.reverse_min_confidence}/6 · ${r.cooldown_min}-min cool-down after each exit · no trade cap, no daily loss stop · cost ₹${r.brokerage_rs} + ${r.charges_pct}% · entries at ${r.min_confidence}/6 or more, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, none within ${r.no_chase_atr}×ATR of the day's low (SHORT) / high (LONG)` : ''}, square-off ${r.square_off} · expiry day (Tue): entries till ${r.expiry_entry_until}, out by ${r.expiry_exit}`,
         market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' pts' : '--'} · expiry ${m.expiry || '--'}`,
         trades: 'Trades', win: 'Win', today: 'Today', losses: 'losses', dd: 'Max DD', next: 'Next trade', lot: 'lot',
         prem: 'premium', risk: 'risk', bigRisk: p => `⚠️ 1 lot = ${p}% risk (more than 1%) — small balance`,
@@ -970,7 +898,7 @@ const V_TXT = {
         recent: '📒 Recent virtual trades', none: 'No virtual trades yet — they start by themselves when the engine gives a LONG/SHORT signal in market hours.',
         off: 'Virtual trading is switched off on the server.', err: '⚠️ Virtual accounts could not be loaded yet.' },
   hi: { title: 'आभासी खाते · 1000% योजना', tag: 'आभासी ₹',
-        rules: r => r.engine === 'breakout60' ? `दिन में ज़्यादा से ज़्यादा एक सौदा: पहले घंटे (9:15–10:15) की रेंज किसी पूरे घंटे (11:15–14:15) पर टूटे और बड़ा रुझान भी उसी ओर हो · NIFTY साप्ताहिक ऑप्शन ख़रीद, बैलेंस हो तो ${r.itm_steps * 50} अंक तक ITM · स्टॉप रोज़ की औसत चाल का चौथाई, ट्रेलिंग नहीं, ${r.square_off} तक रखना (एक्सपायरी दिन ${r.expiry_exit}) · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · भाव अनुमानित, असली भाव से मिलाए हुए` : `NIFTY साप्ताहिक ATM ऑप्शन ख़रीद (LONG → CE, SHORT → PE) · भाव: Black-Scholes + India VIX (अनुमान) · स्टॉप NIFTY पर ${r.sl_atr_mult}×ATR (${r.atr_minutes} मिनट, कोई ऊपरी सीमा नहीं), +${r.breakeven_at_r}R पर ब्रेकइवन, फिर ATR ट्रेलिंग · तय लक्ष्य नहीं · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · उल्टा संकेत ${r.reverse_min_confidence}/6 होने पर ही सौदा बंद · हर निकास के बाद ${r.cooldown_min} मिनट ठहराव · सौदों की गिनती या रोज़ की हानि पर कोई रोक नहीं · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · प्रवेश ${r.min_confidence}/6 या ज़्यादा पर, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, दिन के निचले छोर (SHORT) / ऊँचे छोर (LONG) से ${r.no_chase_atr}×ATR के भीतर नहीं` : ''}, ${r.square_off} पर सब बंद · एक्सपायरी दिन (मंगल): प्रवेश ${r.expiry_entry_until} तक, ${r.expiry_exit} पर बाहर`,
+        rules: r => r.engine === 'breakout60' ? `दिन में ज़्यादा से ज़्यादा एक सौदा: पहले घंटे (9:15–10:15) की रेंज किसी पूरे घंटे (11:15–14:15) पर टूटे और बड़ा रुझान भी उसी ओर हो · NIFTY साप्ताहिक ऑप्शन ख़रीद, बैलेंस हो तो ${r.itm_steps * 50} अंक तक ITM · स्टॉप रोज़ की औसत चाल का चौथाई, ट्रेलिंग नहीं, ${r.square_off} तक रखना (उसी दिन ख़त्म होने वाला ऑप्शन ${r.expiry_exit} तक; ${r.expiry_entry_until} के बाद का सौदा अगले हफ़्ते के ऑप्शन में) · ओवरड्राफ्ट ${r.overdraft_pct}% तक · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · भाव अनुमानित, असली भाव से मिलाए हुए` : `NIFTY साप्ताहिक ATM ऑप्शन ख़रीद (LONG → CE, SHORT → PE) · भाव: Black-Scholes + India VIX (अनुमान) · स्टॉप NIFTY पर ${r.sl_atr_mult}×ATR (${r.atr_minutes} मिनट, कोई ऊपरी सीमा नहीं), +${r.breakeven_at_r}R पर ब्रेकइवन, फिर ATR ट्रेलिंग · तय लक्ष्य नहीं · लक्ष्य ${r.risk_pct}% जोखिम, कम से कम 1 लॉट · उल्टा संकेत ${r.reverse_min_confidence}/6 होने पर ही सौदा बंद · हर निकास के बाद ${r.cooldown_min} मिनट ठहराव · सौदों की गिनती या रोज़ की हानि पर कोई रोक नहीं · खर्च ₹${r.brokerage_rs} + ${r.charges_pct}% · प्रवेश ${r.min_confidence}/6 या ज़्यादा पर, ${r.entry_from}–${r.entry_until}${r.no_chase_atr ? `, दिन के निचले छोर (SHORT) / ऊँचे छोर (LONG) से ${r.no_chase_atr}×ATR के भीतर नहीं` : ''}, ${r.square_off} पर सब बंद · एक्सपायरी दिन (मंगल): प्रवेश ${r.expiry_entry_until} तक, ${r.expiry_exit} पर बाहर`,
         market: m => `NIFTY ${m.spot ? fmt.n(m.spot, 2) : '--'} · India VIX ${m.vix ? fmt.n(m.vix, 2) : '--'} · ATR ${m.atr ? fmt.n(m.atr, 1) + ' अंक' : '--'} · एक्सपायरी ${m.expiry || '--'}`,
         trades: 'सौदे', win: 'जीत', today: 'आज', losses: 'हार', dd: 'अधिकतम गिरावट', next: 'अगला सौदा', lot: 'लॉट',
         prem: 'प्रीमियम', risk: 'जोखिम', bigRisk: p => `⚠️ 1 लॉट = ${p}% जोखिम (1% से ज़्यादा) — बैलेंस छोटा है`,
@@ -995,6 +923,12 @@ function renderVirtual() {
   setText('vTag', T.tag);
   const v = _virtual;
   if (!v) return;
+  const ac = v.accounts || [], add = f => ac.reduce((s, a) => s + (f(a) || 0), 0), day = add(a => a.today_pnl_rs);
+  setText('capitalDisplay', rs(add(a => a.equity), 0));
+  setText('todayPnl', sgn(day) + rs(day, 0)); setClass('todayPnl', 'cap-val ' + (day >= 0 ? 'up' : 'down'));
+  setText('tradesDisplay', add(a => a.trades));
+  setText('winRateDisplay', add(a => a.trades) ? Math.round(add(a => a.wins) / add(a => a.trades) * 100) + '%' : '--');
+  setText('odDisplay', v.rules.overdraft_pct + '%');
   setText('vRules', v.enabled ? T.rules(v.rules) : T.off);
   setText('vMarket', v.market ? '📡 ' + T.market(v.market) + (v.market.status ? ' · 🎯 ' + (v.market.status[L] || v.market.status.en) : '') : '');
   const log = document.getElementById('vChanges');
@@ -1026,7 +960,8 @@ function renderVirtual() {
         `${T.trades} ${a.trades} · ${T.win} ${a.win_rate != null ? Math.round(a.win_rate) + '%' : '—'} · ${T.today} ${sgn(a.today_pnl_rs)}${rs(a.today_pnl_rs, 0)} (${a.today_trades}, ${a.today_losses} ${T.losses}) ·${a.refills ? ` 💸 ${L === 'hi' ? 'रिफिल' : 'refills'} ${a.refills} (${rs(a.refilled_rs, 0)}) ·` : ''} ${T.dd} ${a.max_drawdown_pct.toFixed(1)}%`));
       const n = a.next;
       if (n && n.lots > 0) {
-        box.append(_el('div', 'v-meta', `${T.next}: ~${n.lots} ${T.lot} · ${T.prem} ₹${fmt.n(n.premium, 1)} · ${T.risk} ${rs(n.risk_rs, 0)} (${n.risk_pct}%)`));
+        box.append(_el('div', 'v-meta', `${T.next}: ~${n.lots} ${T.lot} · ${T.prem} ₹${fmt.n(n.premium, 1)} · ${n.itm ? (L === 'hi' ? `${n.itm} अंक ITM · ` : `${n.itm} pts ITM · `) : 'ATM · '}${T.risk} ${rs(n.risk_rs, 0)}${n.risk_pct != null ? ` (${n.risk_pct}%)` : ''}`));
+        if (n.overdraft_rs > 0) box.append(_el('div', 'v-note dim', `💳 ${L === 'hi' ? 'अगले सौदे में उधार लगेगा' : 'next trade needs overdraft'}: ${rs(n.overdraft_rs, 0)} (${L === 'hi' ? 'सीमा' : 'limit'} ${rs(a.overdraft_limit, 0)})`));
         if (n.risk_pct > 1.5) box.append(_el('div', 'v-note dim', T.bigRisk(n.risk_pct)));
       } else if (n && n.why) {
         box.append(_el('div', 'v-note', '⛔ ' + (n.why[L] || n.why.en)));
@@ -1070,8 +1005,8 @@ function renderInd() {
   setText('iTitle', hi ? 'कौन-सा इंडिकेटर किस परिस्थिति में चलता है' : 'Which indicator works in which situation');
   if (!x) return;
   setText('iAbout', hi
-    ? `${fmt.n(x.checks, 0)} जाँचों का रिकॉर्ड (${fmt.n(x.live_checks, 0)} लाइव)। इंडिकेटर के बोलने के ${x.ahead_min} मिनट बाद NIFTY उसकी दिशा में औसतन कितने अंक गया। ✅ ${x.need_pts}+ अंक (खर्च निकलता है) · ⚠️ 0–${x.need_pts} (खर्च नहीं निकलता) · ❌ उल्टा गया · … रिकॉर्ड कम (5 से कम अलग मौक़े)। छूकर परिस्थितियाँ देखें।`
-    : `${fmt.n(x.checks, 0)} checks on record (${fmt.n(x.live_checks, 0)} live). How far NIFTY went the indicator's way in ${x.ahead_min} minutes. ✅ ${x.need_pts}+ points (pays the costs) · ⚠️ 0–${x.need_pts} (does not) · ❌ went against · … too few (under 5 separate occasions). Tap for situations.`);
+    ? `NIFTY पर ${fmt.n(x.checks, 0)} जाँचों का रिकॉर्ड, BankNifty और Sensex पर ${fmt.n(x.other_checks, 0)} (${fmt.n(x.live_checks, 0)} लाइव)। इंडिकेटर के बोलने के ${x.ahead_min} मिनट बाद NIFTY उसकी दिशा में औसतन कितने अंक गया। ✅ ${x.need_pts}+ अंक (खर्च निकलता है) · ⚠️ 0–${x.need_pts} (खर्च नहीं निकलता) · ❌ उल्टा गया · … रिकॉर्ड कम (5 से कम अलग मौक़े)। छूकर परिस्थितियाँ देखें।`
+    : `${fmt.n(x.checks, 0)} NIFTY checks on record, ${fmt.n(x.other_checks, 0)} on BankNifty and Sensex (${fmt.n(x.live_checks, 0)} live). How far NIFTY went the indicator's way in ${x.ahead_min} minutes. ✅ ${x.need_pts}+ points (pays the costs) · ⚠️ 0–${x.need_pts} (does not) · ❌ went against · … too few (under 5 separate occasions). Tap for situations.`);
   const mk = { good: '✅', weak: '⚠️', bad: '❌', few: '…' };
   const line = c => c.n ? `${mk[c.mark]} ${c.pts > 0 ? '+' : ''}${c.pts} ${hi ? 'अंक' : 'pts'} · ${c.right}% ${hi ? 'सही' : 'right'} (${c.n}${hi ? ' जाँच, ' : ' checks, '}${c.sessions}${hi ? ' अलग मौक़े' : ' occasions'})` : '…';
   const box = document.getElementById('iList'), opened = new Set([...box.querySelectorAll('details[open]')].map(e => e.dataset.k));
@@ -1085,11 +1020,15 @@ function renderInd() {
     if (a.causes.length) d.append(_el('div', 'v-meta', a.causes.map(c => `${t(c.name)}: ${c.n}`).join(' · ')));
     box.append(d);
   });
-  setText('iRegTitle', hi ? '💸 रिफिल रजिस्टर — पैसा कब डाला, क्या फ़ेल हुआ था' : '💸 Refill register — when money was added and what had failed');
+  setText('iRegTitle', hi ? '💸 रिफिल और ओवरड्राफ्ट रजिस्टर — पैसा कब लगा, क्या फ़ेल हुआ था' : '💸 Refill and overdraft register — when money was used and what had failed');
   const reg = document.getElementById('iReg'); reg.replaceChildren();
-  if (!x.refills.length) reg.append(_el('div', 'v-meta', hi ? 'अभी कोई रिफिल नहीं हुआ।' : 'No refill yet.'));
+  if (!x.refills.length) reg.append(_el('div', 'v-meta', hi ? 'अभी कोई रिफिल या उधार नहीं।' : 'No refill or overdraft yet.'));
   x.refills.forEach(r => {
     const e = _el('div', 'v-acc');
+    if (r.type === 'overdraft') {
+      e.append(_el('div', null, `💳 ${r.time} · ${t(r.account)} · ${hi ? 'उधार' : 'overdraft'} ${rs(r.amount, 0)} (${r.pct}%, ${r.tier}% ${hi ? 'वाली सीमा में' : 'tier'}) · ${hi ? 'अपना पैसा' : 'own money'} ${rs(r.before, 0)}`));
+      reg.append(e); return;
+    }
     e.append(_el('div', null, `${r.time} · ${t(r.account)} · +${rs(r.amount, 0)} (${hi ? 'बचा था' : 'left'} ${rs(r.before, 0)})`));
     e.append(_el('div', 'v-meta', `${hi ? 'मुख्य कारण' : 'Main cause'}: ${t(r.main)}${r.bad_situation ? ' · ' + (hi ? 'सबसे ज़्यादा घाटा' : 'worst in') + ': ' + t(r.bad_situation) : ''}`));
     e.append(_el('div', 'v-meta', `${hi ? 'सौदे' : 'trades'} ${r.trades} · ${hi ? 'जीत' : 'won'} ${r.wins} · ${sgn(r.net)}${rs(r.net, 0)}${r.causes.length ? ' · ' + r.causes.map(c => `${t(c.name)}: ${c.n} (${rs(c.rs, 0)})`).join(' · ') : ''}`));

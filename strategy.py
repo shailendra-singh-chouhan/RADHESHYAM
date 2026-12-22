@@ -51,18 +51,14 @@ shared_state = {
     "institutional_stats": {
         "fii_long": 0, "fii_short": 0, "fii_net": 0,
         "dii_long": 0, "dii_short": 0, "dii_net": 0,
-        "win_rate": 0, "total_trades": 0, "status": "Live"
-    },
-    "options_contract": {
-        "index": "NIFTY", "strike": 24250, "option_type": "PE",
-        "symbol": "NIFTY 24250 PE", "premium_estimate": "Opens at 9:15 AM"
+        "win_rate": 0, "total_trades": 0, "status": "UNAVAILABLE"
     },
     "oi_data": {"call_oi": 0, "put_oi": 0, "pcr": 0, "max_pain": 0},
     "greeks": {"iv": 0, "delta": 0, "theta": 0, "gamma": 0, "vega": 0},
     "alerts": [],
     "stocks": {},
     "indicators": {
-        "rsi": 50, "ema9": 0, "ema21": 0, "vwap_approx": 0,
+        "rsi": None, "ema9": None, "ema21": None, "vwap_approx": None,
         "macd": {"macd": 0, "signal": 0},
         "supertrend": {"trend": "WAIT", "value": 0}
     },
@@ -79,19 +75,10 @@ _thread_running = False
 
 # ─── Yahoo Finance Price Fetch ──────────────────────────────────────
 def get_yf_ltp(ticker: str):
-    """Fetch last traded price for a Yahoo Finance ticker. Returns None on failure."""
-    try:
-        t = yf.Ticker(ticker)
-        fast = t.fast_info
-        val = getattr(fast, "last_price", None)
-        if val and val > 0:
-            return round(float(val), 2)
-        hist = t.history(period="1d", interval="1m")
-        if not hist.empty:
-            return round(float(hist["Close"].iloc[-1]), 2)
-    except Exception as e:
-        logger.error(f"yfinance LTP error for {ticker}: {e}")
-    return None
+    """Last traded price, or None. Dated quote only, never the last row of Yahoo's daily table
+    (that one can still be the previous day's close)."""
+    q = get_index_quote(ticker)
+    return q["price"] if q else None
 
 
 def _epoch(v):
@@ -166,36 +153,19 @@ def get_yf_candles(ticker: str):
         return []
 
 
-# ─── Greeks (Black-Scholes Approx) ──────────────────────────────────
-def calculate_greeks(spot, strike, option_type, dte=5, iv_percent=15):
-    """Black-Scholes approximation for ATM options."""
-    try:
-        iv = iv_percent / 100
-        t = max(dte, 0.5) / 365
-        sqrt_t = math.sqrt(t)
-        d1 = (math.log(spot / strike) + (0.07 + 0.5 * iv * iv) * t) / (iv * sqrt_t)
-        d2 = d1 - iv * sqrt_t
-        nd1 = 0.5 * (1 + math.erf(d1 / math.sqrt(2)))
-        gamma = (1 / (spot * iv * sqrt_t)) * (1 / math.sqrt(2 * math.pi)) * math.exp(-d1 * d1 / 2)
-        vega = spot * sqrt_t * gamma / 100
-        theta = -(spot * iv * gamma * d1) / (2 * sqrt_t) / 365
-
-        if option_type.upper() == "PE":
-            delta = nd1 - 1
-            theta = abs(theta)
-        else:
-            delta = nd1
-
-        return {
-            "iv": round(iv_percent, 2),
-            "delta": round(delta, 4),
-            "theta": round(theta, 2),
-            "gamma": round(gamma, 6),
-            "vega": round(vega, 2),
-            "source": "BS_APPROX"
-        }
-    except Exception:
-        return {"iv": 0, "delta": 0, "theta": 0, "gamma": 0, "vega": 0, "source": "BS_APPROX"}
+# ─── Greeks (estimate) ──────────────────────────────────────────────
+def calculate_greeks(spot, vix, now=None):
+    """Estimate for the ATM put of the current weekly contract, from the same model as the virtual
+    accounts: today's India VIX and the real time to expiry. Empty without a VIX. (Until 22 Dec 2026
+    this used a fixed 15% volatility and always 5 days to expiry.)"""
+    if not spot or not vix:
+        return {"source": "UNAVAILABLE"}
+    now = now or config.get_ist_now()
+    strike, t = int(round(spot / 50) * 50), virtual._years_to(virtual.contract_expiry(now), now)
+    p = lambda s=spot, years=t, iv=vix: virtual.bs_price(s, strike, years, iv, "PE")
+    return {"iv": round(vix * virtual.IV_FACTOR, 2), "strike": strike, "delta": round((p(spot + 5) - p(spot - 5)) / 10, 4),
+            "gamma": round((p(spot + 5) - 2 * p() + p(spot - 5)) / 25, 6), "theta": round(p(years=max(t - 1 / 252, virtual.MIN_T)) - p(), 2),
+            "vega": round(p(iv=vix + 1 / virtual.IV_FACTOR) - p(), 2), "source": "ESTIMATE (India VIX)"}
 
 
 # ─── Real Data Fetchers ────────────────────────────────────────────
@@ -215,7 +185,7 @@ def _fetch_global_indices():
 
 def _fetch_real_option_chain(spot):
     """Fetch OI data from NSE India option chain. Independent of Angel One."""
-    result = {"call_oi": 0, "put_oi": 0, "pcr": 0, "max_pain": 0, "source": "FALLBACK_SPOT_ONLY"}
+    result = {"call_oi": 0, "put_oi": 0, "pcr": 0, "max_pain": 0, "source": "UNAVAILABLE"}
     try:
         url = "https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY"
         headers = {
@@ -242,8 +212,10 @@ def _fetch_real_option_chain(spot):
                 pe_oi = int(pe.get("openInterest", 0) or 0)
                 total_ce_oi += ce_oi
                 total_pe_oi += pe_oi
-                pain_map[strike] = pain_map.get(strike, 0) + ce_oi + pe_oi
-            max_pain = max(pain_map, key=pain_map.get) if pain_map else round(spot / 50) * 50
+                c0, p0 = pain_map.get(strike, (0, 0))
+                pain_map[strike] = (c0 + ce_oi, p0 + pe_oi)
+            # the strike where option buyers as a whole would be paid least at expiry
+            max_pain = min(pain_map, key=lambda x: sum(c * max(x - k, 0) + p * max(k - x, 0) for k, (c, p) in pain_map.items())) if pain_map else 0
             pcr = round(total_pe_oi / total_ce_oi, 2) if total_ce_oi > 0 else 0
             result = {
                 "call_oi": total_ce_oi,
@@ -254,8 +226,6 @@ def _fetch_real_option_chain(spot):
             }
     except Exception as e:
         logger.error(f"Option chain error: {e}")
-    if result.get("max_pain", 0) == 0 and spot > 0:
-        result["max_pain"] = round(spot / 50) * 50
     return result
 
 
@@ -264,7 +234,7 @@ def _fetch_real_fii_dii():
     result = {
         "fii_long": 0, "fii_short": 0, "fii_net": 0,
         "dii_long": 0, "dii_short": 0, "dii_net": 0,
-        "status": "Live"
+        "status": "UNAVAILABLE"
     }
     try:
         url = "https://www.nseindia.com/api/fiidiiTradeRpt"
@@ -467,7 +437,7 @@ def price_poller():
             shared_state["last_update"] = config.get_ist_now().isoformat()
             shared_state["data_source"] = "YAHOO_FINANCE"
 
-            # Virtual accounts (1000% plan): stop-loss / target / 3:15 square-off
+            # Virtual accounts (1000% plan): stop-loss / end-of-day square-off
             # (only on a fresh, dated price — never on an old or a previous day's one)
             if price_usable(nifty_ts):
                 virtual.on_price(_db_factory, shared_state["spot"], vix=shared_state.get("vix"))
@@ -517,9 +487,19 @@ def indicator_poller(db_session_factory=None):
                 ctx = breakout.today_context(now)
                 trade_signal = breakout.signal(candles, spot, ctx, now.hour * 3600 + now.minute * 60 + now.second)
                 shared_state["trade_signal"] = trade_signal
+                shared_state["candles"] = [[c[0], *(round(x, 2) for x in c[1:])] for c in candles]
                 virtual.set_status(trade_signal["status"], round(breakout.STOP_ADR * ctx["adr"], 2) if ctx else None)
                 virtual.on_signal(db_session_factory, trade_signal, spot, candles, vix=shared_state.get("vix"))
-                scoreboard.on_check(db_session_factory, signal, trade_signal, spot, candles, ctx, shared_state.get("vix"))
+                others = {n: get_yf_candles(SYMBOLS[n]) for n in scoreboard.OTHERS}
+                scoreboard.on_check(db_session_factory, signal, trade_signal, spot, candles, ctx, shared_state.get("vix"),
+                                    bnf=scoreboard.bnf_vote(others["banknifty"]))
+                for n, cs in others.items():
+                    if len(cs) >= 21:
+                        sig2 = compute_real_signal(cs, cs[-1][4], orb=orb_range(cs), publish=False)
+                        shared_state.setdefault("others", {})[n] = {"rsi": sig2["values"]["rsi"], "vwap": sig2["values"]["vwap"],
+                                                                    "spot": cs[-1][4], "trend": sig2["votes"]["supertrend"]}
+                        scoreboard.on_other(db_session_factory, n, sig2, cs[-1][4], cs, breakout.today_context(now, n),
+                                            shared_state.get("vix"), spot)
 
                 if AUTO_TRADE_ENABLED and db_session_factory:
                     db = db_session_factory()
@@ -531,18 +511,7 @@ def indicator_poller(db_session_factory=None):
             # Daily Brief: remember what the engine saw (market hours only)
             brief.log_signal(db_session_factory, shared_state["real_signal"], spot)
 
-            oi = shared_state.get("oi_data", {})
-            strike = oi.get("max_pain", round(spot / 50) * 50)
-            greeks = calculate_greeks(spot=spot, strike=strike, option_type="PE", dte=5, iv_percent=15)
-            shared_state["greeks"] = greeks
-
-            shared_state["options_contract"] = {
-                "index": "NIFTY",
-                "strike": strike,
-                "option_type": "PE",
-                "symbol": f"NIFTY {strike} PE",
-                "premium_estimate": "Opens at 9:15 AM"
-            }
+            shared_state["greeks"] = calculate_greeks(spot, shared_state.get("vix"))
 
             oi_data = _fetch_real_option_chain(spot)
             shared_state["oi_data"] = oi_data
@@ -554,7 +523,7 @@ def indicator_poller(db_session_factory=None):
             shared_state["global"] = globals_data
 
             max_pain = oi_data.get("max_pain", 0)
-            if max_pain and spot > 0 and abs(spot - max_pain) < 15:
+            if oi_data.get("source") == "NSE_LIVE" and max_pain and spot > 0 and abs(spot - max_pain) < 15:
                 alert = {
                     "time": config.get_ist_now().strftime("%H:%M:%S"),
                     "badge": "INFO",

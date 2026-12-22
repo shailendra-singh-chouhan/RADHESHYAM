@@ -109,7 +109,7 @@ This ZIP contains the **complete, fully-fixed codebase** of your GOAT PRO Instit
 
 ## 🎉 Project Status: COMPLETE
 
-All bugs fixed, all fake data replaced with real sources, dashboard fully operational.
+Prices come from Yahoo Finance. Option prices and Greeks are model estimates (India VIX), not quotes. NSE option chain and FII/DII are shown only when NSE answers this server; otherwise "unavailable".
 
 ---
 
@@ -264,3 +264,13 @@ The owner's rule: do not count days; keep records of **which indicator was used,
 `GET /api/indicators`; 🧭 card on the dashboard. The marks: ✅ 7 or more points in the indicator's direction after 30 minutes (roughly what an ATM option trade needs to pay its costs), ⚠️ 0–7, ❌ against it, … fewer than 100 records or fewer than 5 separate sessions (on 22 Dec "big gap" rested on 2 sessions and "daily trend down" on 1).
 
 Changes are written by date in `virtual.CHANGES` (📝 change diary on the dashboard); old entries are never deleted.
+
+## Overdraft, market calendar, honest data (22 Dec 2026, night)
+
+**Overdraft** (`RULES["overdraft_pct"]` = 100): an account may pay for a trade with up to 100% of its starting money on top of its own balance, so no profile is shut out. The signal, the stop (a quarter of the average daily range) and the 1% risk target are the same for every size and never shrink because the account is small. Every use is one row in `virtual_refills` (kind `od_plan` / `od_ind`) with the share used and its tier (25 / 50 / 100%). Only when own money and overdraft together cannot pay for one lot is the account refilled. Real brokers do not lend for option buying: this is a rule of the simulation. No interest is charged.
+
+**Market times** (rules since 7 Dec 2026; `config.market_phase`): NIFTY itself 9:15–15:30, F&O to 15:45, index contracts on their expiry day to 15:30 with settlement on the 15:00–15:30 average. Trades are now held to **15:25** (was 15:15). NIFTY, whose price drives the simulation, stops at 15:30, so later exits cannot be priced. An option expiring that day is closed at 15:00; a new trade after 13:30 that day uses next week's option (`contract_expiry`). Holidays to the end of 2027 are in `config.HOLIDAYS` (BSE notice 20261222-8); a holiday moves the expiry to the trading day before. The two-year research still exits at 15:15 (its bars are hourly).
+
+**Removed made-up numbers:** Greeks used a fixed 15% volatility and 5 days to expiry (now India VIX and the real expiry, labelled ESTIMATE); without NSE data, Max Pain was NIFTY's rounded price and even raised alerts, and with NSE data it was the strike with the most open interest (now the real definition); FII/DII zeros were called "Live"; RSI 50 before any data; all indices and shares could show the previous day's close; COMEX dollar prices were labelled MCX; the top cards showed the unused manual trades (now the five virtual accounts). Cards that never had data (Wyckoff, ICT, Elliott, GEX, candle patterns, news, top strikes, WhatsApp steps) are gone from the page. `/api/candles?minutes=1|5|15` now feeds the chart.
+
+**More records, no new dependency:** indicators `prevday` (beyond the previous day's high/low) and `bnf` (BankNifty clearly above/below its own day's average); all indicators are also recorded on BankNifty and Sensex (tag `sym_…`, moves scaled to NIFTY-sized points, not traded, kept out of the NIFTY figures).

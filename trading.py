@@ -74,7 +74,7 @@ def get_institutional_stats(db: Session) -> dict:
     return {
         "win_rate": win_rate,
         "total_trades": total,
-        "status": "Live",
+        "status": "MANUAL_PAPER_TRADES",
     }
 
 

@@ -11,8 +11,8 @@ older 60% and the newer 40% of the days — a small edge that did NOT reach the 
      the first hour that closes above / below the range decides the day.
   3. Trade only if the break agrees with the daily trend (previous close above / below its
      20-day average). Otherwise no trade that day. At most one trade a day.
-  4. Stop: a quarter of the average daily range of the last 14 days. No trailing — hold to 15:15
-     (expiry day 15:00).
+  4. Stop: a quarter of the average daily range of the last 14 days. No trailing — hold to 15:25
+     (a contract expiring that day: 15:00, before its settlement average starts to count).
 """
 
 import datetime as dt
@@ -31,39 +31,41 @@ STOP_ADR = 0.25
 _cache = {}
 
 
-def contexts(period="6mo", now=None):
+def contexts(period="6mo", now=None, symbol="nifty"):
     """{date: {"pc", "ema20", "adr"}} — what was known before each day opened."""
     now = now or config.get_ist_now()
-    hist = yf.Ticker(config.SYMBOLS.get("nifty", "^NSEI")).history(period=period, interval="1d")
+    hist = yf.Ticker(config.SYMBOLS[symbol]).history(period=period, interval="1d")
     rows = [(i.date(), float(r["High"]), float(r["Low"]), float(r["Close"])) for i, r in hist.iterrows()]
     rows = [r for r in rows if all(x == x and x > 0 for x in r[1:]) and r[0] < now.date()]
     return build_contexts(rows, now.date())
 
 
 def build_contexts(rows, today):
-    out, ema, ranges, pc = {}, None, [], None
+    out, ema, ranges, pc, ph, pl, last = {}, None, [], None, None, None, None
     for d, h, l, c in rows + [(today, 0, 0, 0)]:
         if len(ranges) >= 20:
-            out[d] = {"pc": round(pc, 2), "ema20": round(ema, 2), "adr": round(sum(ranges[-14:]) / 14, 2), "last_day": last}
+            out[d] = {"pc": round(pc, 2), "ema20": round(ema, 2), "adr": round(sum(ranges[-14:]) / 14, 2), "last_day": last,
+                      "ph": round(ph, 2), "pl": round(pl, 2)}
         if d == today:
             break
         ema = c if ema is None else ema + (c - ema) * 2 / 21
         ranges.append(h - l)
-        pc, last = c, d
+        pc, ph, pl, last = c, h, l, d
     return out
 
 
-def today_context(now=None):
+def today_context(now=None, symbol="nifty"):
     """Today's context, fetched once a day. None if yesterday's data is not there yet."""
     now = now or config.get_ist_now()
     d = now.date()
-    if d not in _cache:
-        ctx = contexts(now=now).get(d)
+    if (d, symbol) not in _cache:
+        ctx = contexts(now=now, symbol=symbol).get(d)
         if not ctx or (d - ctx["last_day"]).days > 5:
             return None
-        _cache.clear()
-        _cache[d] = ctx
-    return _cache[d]
+        for k in [k for k in _cache if k[0] != d]:
+            del _cache[k]
+        _cache[(d, symbol)] = ctx
+    return _cache[(d, symbol)]
 
 
 def signal(candles, spot, ctx, now_s):

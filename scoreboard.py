@@ -37,7 +37,10 @@ INDICATORS = {
     "rsi": ("RSI", "RSI"),
     "macd": ("MACD", "MACD"),
     "supertrend": ("Supertrend", "Supertrend"),
+    "prevday": ("कल का हाई-लो", "Previous day's high/low"),
+    "bnf": ("BankNifty का साथ", "BankNifty agreement"),
 }
+OTHERS = {"banknifty": ("BankNifty पर", "On BankNifty"), "sensex": ("Sensex पर", "On Sensex")}   # recorded, not traded
 SITUATIONS = {
     "morning": ("सुबह (11 बजे तक)", "Morning (till 11:00)"), "midday": ("दोपहर (11 से 1)", "Midday (11:00–13:00)"),
     "afternoon": ("1 बजे के बाद", "After 13:00"),
@@ -66,12 +69,24 @@ _cache = {"at": 0.0, "data": None}
 
 
 # ─── What the indicators say, and the situation ─────────────────────
-def votes(signal, spot, trade_signal):
+def votes(signal, spot, trade_signal, ctx=None, bnf=0):
     """{indicator: +1 up / -1 down / 0 nothing} from the engine check."""
     v = {k: int(x) for k, x in ((signal or {}).get("votes") or {}).items()}
     t = (trade_signal or {}).get("values") or {}
     v["hour"] = 1 if spot > t.get("range_high", 9e9) else -1 if spot < t.get("range_low", 0) else 0
+    if ctx and ctx.get("ph"):
+        v["prevday"] = 1 if spot > ctx["ph"] else -1 if spot < ctx["pl"] else 0
+    v["bnf"] = bnf
     return {k: v.get(k, 0) for k in INDICATORS}
+
+
+def bnf_vote(candles):
+    """BankNifty above (+1) or below (-1) its own day's average, clearly (0.05%)."""
+    if not candles or len(candles) < 21:
+        return 0
+    avg = sum((c[2] + c[3] + c[4]) / 3 for c in candles) / len(candles)
+    gap = candles[-1][4] / avg - 1
+    return 1 if gap > 0.0005 else -1 if gap < -0.0005 else 0
 
 
 def situation(candles, ctx, vix, day):
@@ -86,7 +101,7 @@ def situation(candles, ctx, vix, day):
         tags.append("day_up" if ctx["pc"] > ctx["ema20"] else "day_down")
         if abs(candles[0][1] - ctx["pc"]) >= 0.4 * ctx["adr"]:
             tags.append("gap")
-    if day.weekday() == virtual.RULES["expiry_weekday"]:
+    if virtual.next_expiry(IST.localize(dt.datetime.combine(day, dt.time(9, 15)))) == day:
         tags.append("expiry")
     if vix:
         tags.append("vix_low" if vix < 14 else "vix_high")
@@ -134,6 +149,14 @@ def _refill(db, kind, key, acc, need, now, trades):
     logger.info(f"Refill: {kind} {key} +{target - before:.0f} ({main})")
 
 
+def log_overdraft(db, kind, acc, need, now):
+    """Register one trade paid partly with borrowed money. amount = borrowed for this trade."""
+    used = need - acc.equity
+    pct = used / acc.start_capital * 100
+    db.add(Refill(kind=kind, account_key=acc.key, ts=virtual._utc(now), before=round(acc.equity, 2), amount=round(used, 2),
+                  payload=json.dumps({"need": round(need, 2), "pct": round(pct, 1), "tier": 25 if pct <= 25 else 50 if pct <= 50 else 100})))
+
+
 def refill_plan_account(db, acc, need, now):
     from models import VirtualTrade
     _refill(db, "plan", acc.key, acc, need, now, db.query(VirtualTrade).filter(VirtualTrade.account_key == acc.key).all())
@@ -151,25 +174,55 @@ def _close(acc, t, spot, vix, now, why):
     acc.equity = round(acc.equity + t.pnl_rs, 2)
 
 
-def on_check(factory, signal, trade_signal, spot, candles, ctx, vix, now=None):
+def _symbol(row):
+    return next((s[4:] for s in json.loads(row.situation) if s.startswith("sym_")), None)
+
+
+def _fill_later(db, cut, symbol, spot, scale=1.0):
+    for row in db.query(IndicatorCheck).filter(IndicatorCheck.after30.is_(None), IndicatorCheck.ts <= cut,
+                                               IndicatorCheck.ts >= cut - dt.timedelta(minutes=9)).all():
+        if _symbol(row) == symbol:
+            row.after30 = round((spot - row.spot) * scale, 2)
+
+
+def on_other(factory, symbol, signal, spot, candles, ctx, vix, nifty_spot, now=None):
+    """The same record on another index (no trades). Moves are stored in NIFTY-sized points."""
+    import breakout
+    now = now or config.get_ist_now()
+    sec = now.hour * 3600 + now.minute * 60 + now.second
+    if not factory or not virtual._trading_day(now.date()) or not 33300 <= sec <= 55800 or not virtual._fresh(candles[-1][0], now):
+        return
+    v = votes(signal, spot, breakout.signal(candles, spot, ctx, sec), ctx)
+    with _lock:
+        db = factory()
+        try:
+            _fill_later(db, virtual._utc(now - dt.timedelta(seconds=AHEAD_S)), symbol, spot, nifty_spot / spot)
+            db.add(IndicatorCheck(ts=virtual._utc(now), spot=round(spot, 2), votes=json.dumps(v), rebuilt=False,
+                                  situation=json.dumps(situation(candles, ctx, vix, now.date()) + ["sym_" + symbol])))
+            db.commit()
+        except Exception as e:
+            db.rollback()
+            logger.error(f"Scoreboard: {symbol} error: {e}")
+        finally:
+            db.close()
+
+
+def on_check(factory, signal, trade_signal, spot, candles, ctx, vix, now=None, bnf=0):
     """Every engine check in market hours: record votes, fill 30-minute results, trade the indicator accounts."""
     now = now or config.get_ist_now()
     sec = now.hour * 3600 + now.minute * 60 + now.second
     if not factory or not virtual.ENABLED or not virtual._trading_day(now.date()) or not 33300 <= sec <= 55800 \
             or not virtual._fresh(candles[-1][0], now):
         return
-    v, tags = votes(signal, spot, trade_signal), situation(candles, ctx, vix, now.date())
+    v, tags = votes(signal, spot, trade_signal, ctx, bnf), situation(candles, ctx, vix, now.date())
     with _lock:
         db = factory()
         try:
             cut = virtual._utc(now - dt.timedelta(seconds=AHEAD_S))
-            for row in db.query(IndicatorCheck).filter(IndicatorCheck.after30.is_(None), IndicatorCheck.ts <= cut,
-                                                       IndicatorCheck.ts >= cut - dt.timedelta(minutes=9)).all():
-                row.after30 = round(spot - row.spot, 2)
+            _fill_later(db, cut, None, spot)
             db.add(IndicatorCheck(ts=virtual._utc(now), spot=round(spot, 2), votes=json.dumps(v), situation=json.dumps(tags), rebuilt=False))
-            expiry = virtual.next_expiry(now)
-            until = virtual.EXPIRY_ENTRY_UNTIL if expiry == now.date() else virtual.ENTRY_UNTIL
-            can_enter = dt.time(9, 45) <= now.time() <= until and ctx
+            expiry = virtual.contract_expiry(now)
+            can_enter = dt.time(9, 45) <= now.time() <= virtual.ENTRY_UNTIL and ctx
             accs = {a.key: a for a in db.query(IndicatorAccount).all()}
             opens = {t.account_key: t for t in db.query(IndicatorTrade).filter(IndicatorTrade.status == "OPEN").all()}
             for k in INDICATORS:
@@ -190,8 +243,10 @@ def on_check(factory, signal, trade_signal, spot, candles, ctx, vix, now=None):
                 iv = float(vix) if vix and vix > 0 else virtual.RULES["default_iv"]
                 prem = round(virtual.bs_price(spot, strike, virtual._years_to(expiry, now), iv, opt) + virtual.RULES["slippage_pts"], 2)
                 need = prem * NIFTY_LOT_SIZE * 1.001 + virtual.RULES["cash_buffer_rs"]
-                if acc.equity < need:
+                if acc.equity + acc.start_capital * virtual.RULES["overdraft_pct"] / 100 < need:
                     _refill(db, "indicator", k, acc, need, now, db.query(IndicatorTrade).filter(IndicatorTrade.account_key == k).all())
+                if acc.equity < need:
+                    log_overdraft(db, "od_ind", acc, need, now)
                 stop = round(STOP_ADR * ctx["adr"], 2)
                 db.add(IndicatorTrade(account_key=k, direction="LONG" if x > 0 else "SHORT", opt_type=opt, strike=strike, expiry=expiry,
                                       qty=NIFTY_LOT_SIZE, iv=iv, risk_pts=stop, entry_index=round(spot, 2), entry_premium=prem,
@@ -237,32 +292,47 @@ def on_price(factory, spot, vix, now=None):
 
 # ─── Filling the checks from the last month (once) ──────────────────
 def backfill(factory):
+    """Records of the past month from 1-minute candles, for NIFTY, BankNifty and Sensex. Rows built
+    earlier only get the votes of indicators added since. Returns the number of rows written."""
     import breakout
     import replay
-    db = factory()
+    db, n = factory(), 0
     try:
-        if db.query(IndicatorCheck).filter(IndicatorCheck.rebuilt.is_(True)).first():
+        old = {}
+        for row in db.query(IndicatorCheck).filter(IndicatorCheck.rebuilt.is_(True)).all():
+            old[(_symbol(row), virtual._aware(row.ts))] = row
+        first = next((r for (sym, _), r in old.items() if sym is None), None)
+        done = {None: bool(first and "bnf" in json.loads(first.votes)), **{o: any(sym == o for sym, _ in old) for o in OTHERS}}
+        if all(done.values()):
             return 0
-        days = replay.fetch_month()
-        replay.load_contexts()
-        n = 0
-        for day, candles, vix in days:
-            ctx, at = replay.CTX.get(day), {c[0]: c for c in candles}
-            for i, sig, spot in replay.engine_checks(candles):
-                cs = candles[:i]
-                later = at.get(candles[i][0] + AHEAD_S - 60)
-                v = votes(sig, spot, breakout.signal(cs, spot, ctx, candles[i][0]))
-                db.add(IndicatorCheck(ts=virtual._utc(replay._at(day, candles[i][0])), spot=round(spot, 2), votes=json.dumps(v),
-                                      situation=json.dumps(situation(cs, ctx, vix, day)),
-                                      after30=round(later[4] - spot, 2) if later else None, rebuilt=True))
-                n += 1
-        db.commit()
-        logger.info(f"Scoreboard: {n} past checks rebuilt")
+        bnf_days = {d: c for d, c, _ in replay.fetch_month(symbol="banknifty")} if not done[None] else {}
+        for sym in [None, *OTHERS]:
+            if done[sym]:
+                continue
+            ctxs = breakout.contexts(period="1y", symbol=sym or "nifty")
+            for day, candles, vix in replay.fetch_month(symbol=sym or "nifty"):
+                ctx, at = ctxs.get(day), {c[0]: c for c in candles}
+                scale = 1.0 if sym is None else 25500 / candles[0][4]       # NIFTY-sized points
+                for i, sig, spot in replay.engine_checks(candles):
+                    cs, sec = candles[:i], candles[i][0]
+                    later = at.get(sec + AHEAD_S - 60)
+                    bnf = bnf_vote([c for c in bnf_days.get(day, []) if c[0] < sec]) if sym is None else 0
+                    v = json.dumps(votes(sig, spot, breakout.signal(cs, spot, ctx, sec), ctx, bnf))
+                    ts = virtual._utc(replay._at(day, sec))
+                    if (sym, ts) in old:
+                        old[(sym, ts)].votes = v
+                    else:
+                        db.add(IndicatorCheck(ts=ts, spot=round(spot, 2), votes=v, rebuilt=True,
+                                              situation=json.dumps(situation(cs, ctx, vix, day) + (["sym_" + sym] if sym else [])),
+                                              after30=round((later[4] - spot) * scale, 2) if later else None))
+                    n += 1
+            db.commit()
+        logger.info(f"Scoreboard: {n} past checks written")
         return n
     except Exception as e:
         db.rollback()
         logger.error(f"Scoreboard: rebuild error: {e}")
-        return 0
+        return n
     finally:
         db.close()
 
@@ -295,16 +365,18 @@ def _name(d, k):
 def read(db):
     if _cache["data"] and time.time() - _cache["at"] < 90:
         return _cache["data"]
-    gains, live = defaultdict(lambda: defaultdict(list)), 0
+    gains, live, others = defaultdict(lambda: defaultdict(list)), 0, 0
     checks = db.query(IndicatorCheck.votes, IndicatorCheck.situation, IndicatorCheck.after30, IndicatorCheck.rebuilt, IndicatorCheck.ts).all()
     for vs, ss, a, rebuilt, ts in checks:
         live += not rebuilt
         if a is None:
             continue
         tags = json.loads(ss)
+        sym = next((s for s in tags if s.startswith("sym_")), None)
+        others += bool(sym)
         for k, x in json.loads(vs).items():
             if x:
-                for s in ["all"] + tags:
+                for s in [sym] if sym else ["all"] + tags:      # the main figures are NIFTY only
                     gains[k][s].append((a * x, ts.date()))
     trades = db.query(IndicatorTrade).order_by(IndicatorTrade.id.desc()).all()
     accs = {a.key: a for a in db.query(IndicatorAccount).all()}
@@ -318,15 +390,21 @@ def read(db):
             causes[t.cause] += 1
         rf = [r for r in refills if r.kind == "indicator" and r.account_key == k]
         out.append({"key": k, "name": _name(INDICATORS, k), "all": _cell(gains[k]["all"]),
-                    "situations": [dict(_cell(gains[k][s]), key=s, name=_name(SITUATIONS, s)) for s in SITUATIONS],
+                    "situations": [dict(_cell(gains[k][s]), key=s, name=_name(SITUATIONS, s)) for s in SITUATIONS]
+                    + [dict(_cell(gains[k]["sym_" + s]), key=s, name=_name(OTHERS, s)) for s in OTHERS if k != "bnf"],
                     "account": {"equity": round(accs[k].equity, 2) if k in accs else START, "trades": len(closed),
                                 "wins": sum((t.pnl_rs or 0) > 0 for t in closed), "pnl": round(sum(t.pnl_rs or 0 for t in closed), 2),
-                                "open": any(t.status == "OPEN" for t in mine), "refills": len(rf), "refilled_rs": round(sum(r.amount for r in rf), 2),
+                                "open": any(t.status == "OPEN" for t in mine), "overdrafts": sum(r.kind == "od_ind" and r.account_key == k for r in refills), "refills": len(rf), "refilled_rs": round(sum(r.amount for r in rf), 2),
                                 "causes": [{"name": _name(CAUSES, c), "n": n} for c, n in causes.items()]}})
     reg = []
-    for r in refills[:60]:
+    for r in refills[:80]:
         p = json.loads(r.payload)
-        reg.append({"time": virtual._fmt_ts(r.ts), "kind": r.kind,
+        if r.kind.startswith("od_"):
+            reg.append({"time": virtual._fmt_ts(r.ts), "type": "overdraft", "account": _name(INDICATORS, r.account_key) if r.kind == "od_ind" else
+                        {"hi": f"₹{virtual.PROFILE[r.account_key]['start']:,} वाला खाता", "en": f"₹{virtual.PROFILE[r.account_key]['start']:,} account"},
+                        "before": r.before, "amount": r.amount, "pct": p["pct"], "tier": p["tier"]})
+            continue
+        reg.append({"time": virtual._fmt_ts(r.ts), "type": "refill",
                     "account": _name(INDICATORS, r.account_key) if r.kind == "indicator" else
                     {"hi": f"₹{virtual.PROFILE[r.account_key]['start']:,} वाला खाता", "en": f"₹{virtual.PROFILE[r.account_key]['start']:,} account"},
                     "before": r.before, "amount": r.amount, "trades": p["trades"], "wins": p["wins"], "net": p["net"],
@@ -335,7 +413,7 @@ def read(db):
     recent = [{"time": virtual._fmt_ts(t.entry_ts), "indicator": _name(INDICATORS, t.account_key), "direction": t.direction,
                "name": f"NIFTY {t.strike} {t.opt_type}", "pnl_rs": t.pnl_rs, "status": t.status, "cause": _name(CAUSES, t.cause),
                "exit": _name(EXITS, t.exit_reason), "situation": [_name(SITUATIONS, s) for s in json.loads(t.situation or "[]")]} for t in trades[:40]]
-    data = {"checks": len(checks), "live_checks": live, "ahead_min": AHEAD_S // 60, "need_pts": NEED_PTS, "min_n": MIN_N,
+    data = {"checks": len(checks) - others, "other_checks": others, "live_checks": live, "ahead_min": AHEAD_S // 60, "need_pts": NEED_PTS, "min_n": MIN_N,
             "indicators": out, "refills": reg, "recent": recent}
     _cache.update(at=time.time(), data=data)
     return data

@@ -397,10 +397,10 @@ DEEP_VARIANTS = [     # the first one is the live rule; add candidates after it
 DEEP_MIN_DAYS = 10
 
 
-def fetch_month(now=None):
+def fetch_month(now=None, symbol="nifty"):
     """Like fetch_days, for the ~29 days Yahoo keeps in 1-minute data (at most 7 days a request)."""
     now = now or config.get_ist_now()
-    tk = yf.Ticker(config.SYMBOLS.get("nifty", "^NSEI"))
+    tk = yf.Ticker(config.SYMBOLS[symbol])
     by_day = {}
     start = now.date() - dt.timedelta(days=28)
     while start <= now.date():

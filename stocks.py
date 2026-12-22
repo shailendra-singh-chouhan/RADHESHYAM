@@ -7,9 +7,9 @@ import threading
 import logging
 from datetime import datetime
 
-import yfinance as yf
+import config
 
-from strategy import shared_state  # write directly into the SAME dict routes.py reads
+from strategy import get_yf_ltp, shared_state  # write directly into the SAME dict routes.py reads
 
 logger = logging.getLogger(__name__)
 
@@ -25,22 +25,6 @@ STOCKS = {
 _running = False
 
 
-def _get_yf_stock_ltp(ticker: str):
-    """Fetch last price for a stock ticker from Yahoo Finance."""
-    try:
-        t = yf.Ticker(ticker)
-        fast = t.fast_info
-        val = getattr(fast, "last_price", None)
-        if val and val > 0:
-            return round(float(val), 2)
-        hist = t.history(period="1d", interval="1m")
-        if not hist.empty:
-            return round(float(hist["Close"].iloc[-1]), 2)
-    except Exception as e:
-        logger.error(f"yfinance stock LTP error for {ticker}: {e}")
-    return None
-
-
 def _poll_stocks():
     """Fetch stock prices and write into strategy.shared_state['stocks']."""
     if "stocks" not in shared_state:
@@ -48,11 +32,11 @@ def _poll_stocks():
 
     for name, ticker in STOCKS.items():
         try:
-            val = _get_yf_stock_ltp(ticker)
+            val = get_yf_ltp(ticker)
             if val:
                 shared_state["stocks"][name] = {
                     "ltp": val,
-                    "last_update": datetime.now().isoformat(),
+                    "last_update": config.get_ist_now().isoformat(),
                     "source": "YAHOO_FINANCE",
                 }
         except Exception as e:

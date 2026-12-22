@@ -58,12 +58,39 @@ def get_ist_now():
     return datetime.datetime.now(IST)
 
 
+# Weekdays without trading (equity and equity derivatives). 2027: BSE notice 20261222-8 of
+# 22 Dec 2026; NSE's list is the same. Muhurat trading on 29 Oct 2027 is not simulated.
+HOLIDAYS = {datetime.date(2026, 12, 25)} | {datetime.date(2027, m, d) for m, d in (
+    (1, 26), (3, 10), (3, 22), (3, 26), (4, 14), (4, 15), (4, 19), (5, 17), (6, 16), (10, 29))}
+
+
+def is_trading_day(d):
+    return d.weekday() < 5 and d not in HOLIDAYS
+
+
+def market_phase(now=None):
+    """What the market is doing, in words. Rules in force since 7 Dec 2026."""
+    now = now or get_ist_now()
+    t, T = now.time(), datetime.time
+    if not is_trading_day(now.date()):
+        return {"key": "HOLIDAY", "hi": "आज बाज़ार बंद है", "en": "No trading today"}
+    for until, key, hi, en in (
+        (T(9, 0), "PRE_MARKET", "बाज़ार 9:15 पर खुलेगा", "Market opens at 9:15"),
+        (T(9, 15), "PRE_OPEN", "प्री-ओपन: शुरुआती भाव तय हो रहा है (9:00–9:15)", "Pre-open: opening price being set (9:00–9:15)"),
+        (T(15, 30), "OPEN", "बाज़ार खुला है (शेयर 3:30 तक, F&O 3:45 तक)", "Market open (shares till 15:30, F&O till 15:45)"),
+        (T(15, 40), "CLOSING_AUCTION", "बंद भाव की नीलामी (3:30–3:40), F&O 3:45 तक", "Closing auction (15:30–15:40), F&O till 15:45"),
+        (T(15, 45), "FNO_ONLY", "केवल F&O चालू (3:45 तक)", "Only F&O trades (till 15:45)")):
+        if t < until:
+            return {"key": key, "hi": hi, "en": en}
+    return {"key": "CLOSED", "hi": "बाज़ार बंद", "en": "Market closed"}
+
+
 def get_market_status():
     """Real market-hours check: NSE trades Mon-Fri, 9:15 AM - 3:30 PM IST.
     (No more hardcoded 'always OPEN' — that was a troubleshooting hack
     left in by a previous edit and has been removed.)"""
     now = get_ist_now()
-    if now.weekday() >= 5:  # Saturday=5, Sunday=6
+    if not is_trading_day(now.date()):       # weekend or exchange holiday
         return "CLOSED"
     open_time = now.replace(hour=9, minute=15, second=0, microsecond=0)
     close_time = now.replace(hour=15, minute=30, second=0, microsecond=0)

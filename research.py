@@ -165,13 +165,18 @@ def _premium(spot, atm, side, inst, t, iv):
     return p - virtual.bs_price(spot, atm + 200 * side, t, iv, opt) if inst == "spread200" else p
 
 
+def _expiry(day, sec):
+    exp = day + dt.timedelta(days=(virtual.RULES["expiry_weekday"] - day.weekday()) % 7)
+    return exp + dt.timedelta(days=7) if exp == day and sec > 48600 else exp
+
+
 def trade(D, side, i, stop_x):
     """Index path of one trade: (entry, exit, entry second, exit second) or None."""
     bars, step = D["bars"], D["step"]
-    expiry_day = D["day"].weekday() == virtual.RULES["expiry_weekday"]
     t_in = bars[i][0] + step
-    out_at = 54000 if expiry_day and step <= 900 else EXIT_SEC
-    if t_in >= out_at or (expiry_day and t_in > 48600) or i + 1 >= len(bars):
+    # after 13:30 on expiry day the trade uses next week's option, so it can stay till the end of the day
+    out_at = 54000 if _expiry(D["day"], t_in) == D["day"] and step <= 900 else EXIT_SEC
+    if t_in >= out_at or i + 1 >= len(bars):
         return None
     entry = bars[i][4]
     stop = entry - side * stop_x * D["adr"]
@@ -189,7 +194,7 @@ def pnl(D, side, tr, inst):
     """(₹ for one lot after costs, index points)."""
     entry, exit_, s_in, s_out = tr
     atm = int(round(entry / 50) * 50)
-    exp = D["day"] + dt.timedelta(days=(virtual.RULES["expiry_weekday"] - D["day"].weekday()) % 7)
+    exp = _expiry(D["day"], s_in)
     whole = sum((D["day"] + dt.timedelta(days=k)).weekday() < 5 for k in range(1, (exp - D["day"]).days + 1))
     yr = lambda s: max((virtual.SESSION_SHARE * max(55800 - s, 0) / virtual.SESSION_S + whole) / 252, virtual.MIN_T)
     legs = 2 if inst == "spread200" else 1
