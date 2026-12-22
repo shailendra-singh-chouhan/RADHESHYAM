@@ -97,6 +97,16 @@ class VirtualTrade(Base):
     status = Column(String(10), default="OPEN", index=True)  # OPEN or CLOSED
 
 
+class VirtualNote(Base):
+    """Why a virtual trade was taken (journal.py): what the engine saw, as JSON text."""
+    __tablename__ = "virtual_trade_notes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    run = Column(Integer, nullable=False, index=True)       # 1 = virtual_trades_v2, 2 = virtual_trades_v3
+    trade_id = Column(Integer, nullable=False, index=True)
+    payload = Column(Text, nullable=False)
+
+
 class LabRun(Base):
     """One run of the replay lab (replay.py): the last few days replayed with the live
     rules and a candidate rule set. The result is kept as JSON text."""

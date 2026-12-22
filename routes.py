@@ -12,6 +12,7 @@ from models import Trade
 from strategy import shared_state
 import trading
 import brief
+import journal
 import replay
 import virtual
 from database import SessionLocal
@@ -235,3 +236,22 @@ def lab_deep_run():
     """Start a deep replay — outside market hours, one at a time (takes many minutes)."""
     started, reason = replay.start(SessionLocal, "deep")
     return {"started": started, "reason": reason, "message": replay.MESSAGES.get(reason)}
+
+
+@router.get("/api/lab/research")
+def lab_research(db: Session = Depends(get_db)):
+    """Newest signal research (research.py): two years of hourly and 60 days of 5-minute bars."""
+    return replay.latest_deep(db, "research")
+
+
+@router.post("/api/lab/research/run")
+def lab_research_run():
+    """Start the signal research — outside market hours."""
+    started, reason = replay.start(SessionLocal, "research")
+    return {"started": started, "reason": reason, "message": replay.MESSAGES.get(reason)}
+
+
+@router.get("/api/virtual/journal")
+def virtual_journal(limit: int = 60, db: Session = Depends(get_db)):
+    """Every virtual decision: why it was taken, why it ended, the result in each account."""
+    return journal.read(db, max(1, min(limit, 500)))

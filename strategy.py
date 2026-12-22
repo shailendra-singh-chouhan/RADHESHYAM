@@ -342,11 +342,12 @@ def _no_data_signal(reason):
 _LIVE_ORB = object()
 
 
-def compute_real_signal(candles, spot, orb=_LIVE_ORB, publish=True):
+def compute_real_signal(candles, spot, orb=_LIVE_ORB, publish=True, side=None):
     """Compute GOAT signal from indicators.
 
     orb: the live engine leaves it out and the day's stored range is used; the replay lab
-    passes (high, low) or None. publish=False keeps the dashboard's indicator panel as it is."""
+    passes (high, low) or None. publish=False keeps the dashboard's indicator panel as it is. side: only for the journal —
+    return that side's checks even if the score is below 4."""
     if not candles or len(candles) < 21:
         return _no_data_signal("Not enough candles")
 
@@ -384,7 +385,7 @@ def compute_real_signal(candles, spot, orb=_LIVE_ORB, publish=True):
     short_score = sum([orb_breakdown, below_vwap, ema_bearish, rsi_not_oversold, macd_bearish, supertrend_sell])
     long_score = sum([orb_breakout, above_vwap, ema_bullish, rsi_not_overbought, macd_bullish, supertrend_buy])
 
-    if short_score >= 4:
+    if (short_score >= 4 and side is None) or side == "SHORT":
         sig = "SHORT"
         conf = short_score
         checklist = {
@@ -393,7 +394,7 @@ def compute_real_signal(candles, spot, orb=_LIVE_ORB, publish=True):
             "macd_bearish": macd_bearish, "supertrend_sell": supertrend_sell
         }
         note = f"{conf}/6 checks agree" + (" — ORB breakdown confirmed" if orb_breakdown else " — trend confirmed (no ORB)")
-    elif long_score >= 4:
+    elif long_score >= 4 or side == "LONG":
         sig = "LONG"
         conf = long_score
         checklist = {
@@ -418,7 +419,11 @@ def compute_real_signal(candles, spot, orb=_LIVE_ORB, publish=True):
             "supertrend": {"trend": st_trend, "value": round(st_val, 2)}
         }
 
-    return {"signal": sig, "confidence": conf, "checklist": checklist, "note": note,
+    values = {"spot": round(spot, 2), "vwap": round(vwap, 2), "ema9": round(ema9, 2), "ema21": round(ema21, 2),
+              "rsi": round(rsi, 1), "macd": round(macd_line, 2), "macd_signal": round(signal_line, 2),
+              "supertrend": round(st_val, 2), "orb_high": orb_hi, "orb_low": orb_lo,
+              "day_high": round(max(highs), 2), "day_low": round(min(lows), 2)}
+    return {"signal": sig, "confidence": conf, "checklist": checklist, "note": note, "values": values,
             "data_source": shared_state.get("data_source", "UNKNOWN"),
             "data_age_seconds": 0}
 

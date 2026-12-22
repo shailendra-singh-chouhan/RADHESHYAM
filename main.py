@@ -15,6 +15,7 @@ from models import Base
 import routes
 import strategy
 import stocks
+import journal
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -82,6 +83,9 @@ async def lifespan(app: FastAPI):
 
     # Start background pollers
     strategy.start_background_threads(db_session_factory=SessionLocal)
+
+    # Trade journal: rebuild the reasons of trades made before it existed (once)
+    journal.start_backfill(SessionLocal)
 
     # Start stock poller
     stocks.start_stock_poller()

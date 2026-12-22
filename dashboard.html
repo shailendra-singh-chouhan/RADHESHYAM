@@ -296,6 +296,8 @@
   <div class="v-note dim" id="vChanges" style="margin-top:0.3rem;"></div>
   <div class="v-list" id="vList"></div>
   <div class="card-sub" id="vPrev" style="margin-bottom:0.5rem;"></div>
+  <div class="card-sub" id="jTitle" style="font-weight:700;color:var(--text);">📖</div>
+  <div id="jList" style="margin:0.3rem 0 0.8rem;"></div>
   <div class="card-sub" id="vRecentTitle" style="font-weight:700;color:var(--text);">--</div>
   <ul class="brief-obs" id="vRecent"></ul>
   <div class="card-sub brief-disc" id="vDisclaimer">--</div>
@@ -938,6 +940,7 @@ async function fetchBrief() {
     try { localStorage.setItem('goatBriefLang', _briefLang); } catch (e) {}
     renderBrief();
     if (typeof renderVirtual === 'function') renderVirtual();
+    if (typeof renderJournal === 'function') renderJournal();
     if (typeof renderLab === 'function') renderLab();
   });
 })();
@@ -1039,6 +1042,43 @@ function renderVirtual() {
   }
   setText('vDisclaimer', (v.disclaimer && v.disclaimer[L]) || '');
 }
+
+// Trade journal: why each trade was taken and why it ended (from /api/virtual/journal)
+let _journal = null;
+function renderJournal() {
+  const hi = _briefLang === 'hi', box = document.getElementById('jList');
+  if (!box) return;
+  setText('jTitle', hi ? '📖 सौदों की डायरी — क्यों लिया, क्यों बंद हुआ (छूकर खोलें)' : '📖 Trade journal — why taken, why ended (tap to open)');
+  const js = (_journal && _journal.journal) || [];
+  const opened = new Set([...box.querySelectorAll('details[open]')].map(x => x.dataset.k));
+  box.replaceChildren();
+  js.forEach(g => {
+    const d = _el('details', 'v-acc'); d.dataset.k = g.run + g.time + g.name; d.open = opened.has(d.dataset.k);
+    const total = g.results.reduce((s, r) => s + (r.pnl_rs || 0), 0), open = g.results.some(r => r.status === 'OPEN');
+    const sum = _el('summary', null, `${g.direction === 'LONG' ? '🟢' : '🔴'} ${g.time.slice(5)} · ${g.name} · `);
+    sum.append(_el('span', total > 0 ? 'up' : 'down', open ? (hi ? 'खुला' : 'OPEN') : sgn(total) + rs(total, 0)));
+    d.append(sum);
+    const w = g.why;
+    if (w) {
+      d.append(_el('div', 'v-meta', (hi ? `क्यों लिया: ${w.confidence}/6 जाँच सहमत` : `Why taken: ${w.confidence}/6 checks agreed`) + (w.rebuilt ? (hi ? ' · (उस दिन के भाव से दोबारा निकाला)' : ' · (rebuilt from that day’s prices)') : '')));
+      w.checks.forEach(c => d.append(_el('div', 'v-meta', (c.ok ? '✅ ' : '❌ ') + (hi ? c.hi : c.en))));
+      const v = w.values || {};
+      if (v.vwap) d.append(_el('div', 'v-meta', `NIFTY ${fmt.n(g.entry_index, 0)} · VWAP ${fmt.n(v.vwap, 0)} · RSI ${v.rsi} · EMA ${fmt.n(v.ema9, 0)}/${fmt.n(v.ema21, 0)}`));
+    } else d.append(_el('div', 'v-meta', hi ? 'कारण अभी दर्ज नहीं' : 'reason not recorded yet'));
+    const r0 = g.results.find(r => r.reason);
+    if (r0) d.append(_el('div', 'v-meta', (hi ? 'क्यों बंद हुआ: ' : 'Why ended: ') + (hi ? r0.reason.hi : r0.reason.en) + ` · ${(r0.exit_time || '').slice(11)} · NIFTY ${fmt.n(r0.exit_index, 0)}`));
+    d.append(_el('div', 'v-meta', g.results.map(r => `₹${fmt.n(r.start, 0)}: ${r.pnl_rs != null ? sgn(r.pnl_rs) + rs(r.pnl_rs, 0) : '…'}`).join(' · ')));
+    box.append(d);
+  });
+}
+async function fetchJournal() {
+  try {
+    const res = await fetch('/api/virtual/journal?limit=30', { cache: 'no-store' });
+    if (res.ok) { _journal = await res.json(); renderJournal(); }
+  } catch (e) { console.error('fetchJournal error:', e); }
+}
+fetchJournal();
+setInterval(fetchJournal, 120000);
 
 async function fetchVirtual() {
   try {

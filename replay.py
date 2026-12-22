@@ -298,7 +298,7 @@ def start(db_session_factory, trigger="manual"):
             return False, "running"
         if _quiet(now):
             return False, "market"
-        if trigger in ("manual", "deep") and time.time() - _state["started_ts"] < MIN_GAP_S:
+        if trigger in ("manual", "deep", "research") and time.time() - _state["started_ts"] < MIN_GAP_S:
             return False, "recent"
         _state.update(running=True, trigger=trigger, started_at=now.isoformat(timespec="seconds"),
                       started_ts=time.time(), step="data", error=None)
@@ -308,11 +308,19 @@ def start(db_session_factory, trigger="manual"):
 
 def _run(db_session_factory, trigger):
     try:
-        deep = trigger == "deep"
-        days = fetch_month() if deep else fetch_days()
-        if len(days) < (DEEP_MIN_DAYS if deep else 1):
+        deep = "research" if trigger == "research" else trigger == "deep"
+        if deep == "research":
+            import research
+            days = []
+            payload = research.run(progress=lambda s: _state.update(step=s))
+            days_needed = False
+        else:
+            days_needed = True
+        days = days if not days_needed else fetch_month() if deep else fetch_days()
+        if days_needed and len(days) < (DEEP_MIN_DAYS if deep else 1):
             raise RuntimeError(f"only {len(days)} full NIFTY sessions in Yahoo's 1-minute data")
-        payload = (run_deep if deep else run_lab)(days, progress=lambda s: _state.update(step=s))
+        if days_needed:
+            payload = (run_deep if deep else run_lab)(days, progress=lambda s: _state.update(step=s))
         payload["trigger"] = trigger
         db = db_session_factory()
         try:
@@ -535,17 +543,18 @@ def run_deep(days, progress=None):
             "elapsed_s": round(time.time() - t0, 1)}
 
 
-def latest_deep(db):
-    """Newest stored deep replay (GET /api/lab/deep)."""
+def latest_deep(db, kind=True):
+    """Newest stored deep replay (GET /api/lab/deep) or signal research (GET /api/lab/research)."""
     status = {k: _state[k] for k in ("running", "trigger", "started_at", "step", "error", "finished_at")}
-    row = _runs(db, deep=True).order_by(LabRun.id.desc()).first()
+    row = _runs(db, deep=kind).order_by(LabRun.id.desc()).first()
     return {"status": status, "result": json.loads(row.payload) if row else None}
 
 
 def _runs(db, deep=False):
     """Stored lab runs of one kind (deep replays share the table with the daily ones)."""
     mark = LabRun.payload.like('%"kind": "deep"%')
-    return db.query(LabRun).filter(mark if deep else ~mark)
+    other = LabRun.payload.like('%"kind": "research"%')
+    return db.query(LabRun).filter(other if deep == "research" else mark if deep else ~mark & ~other)
 
 
 def latest(db):

@@ -58,7 +58,8 @@ from sqlalchemy import text
 
 import config
 from config import IST, NIFTY_LOT_SIZE
-from models import VirtualAccount, VirtualTrade
+import journal
+from models import VirtualAccount, VirtualNote, VirtualTrade
 
 logger = logging.getLogger(__name__)
 
@@ -120,9 +121,12 @@ PROFILES = [
 ]
 PROFILE = {p["key"]: p for p in PROFILES}
 
-MODEL = "v4-options-atr-lab"
+MODEL = "v5-trading-clock"
 # Every rule change, newest first — shown on the dashboard so the balances can be read honestly.
 CHANGES = [
+    {"date": "2026-12-23",
+     "hi": "ऑप्शन के अनुमानित भाव अब असली बाज़ार के भाव के पास (पहले एक्सपायरी के दिन ऑप्शन आधे से भी सस्ता मान लिया जाता था) · हर सौदे की डायरी: क्यों लिया, क्यों बंद हुआ · बैलेंस और पुराने सौदे जैसे के तैसे, आगे जुड़ते रहेंगे",
+     "en": "Estimated option prices now close to real market prices (on expiry day options used to be priced at less than half) · a journal for every trade: why it was taken, why it ended · balances and old trades untouched and carried on"},
     {"date": "2026-12-22",
      "hi": "गलतियाँ ठीक: ORB अब 9:15–9:30 की असली रेंज से (पहले सिर्फ़ 9:15 की एक कैंडल) · सुबह के ATR में 9:15 की उछाल वाली कैंडल नहीं · प्रवेश 9:45 से · "
            "नए नियम (5 दिन की परख में पास): प्रवेश 5/6 पर · हर निकास के बाद 20 मिनट ठहराव · दिन के निचले/ऊँचे छोर से 0.5×ATR के भीतर पीछा नहीं "
@@ -156,8 +160,16 @@ DISCLAIMER = {
 
 _lock = threading.Lock()
 _last = {"atr": None, "vix": None, "spot": None, "at": None}   # latest market view, for the page
-YEAR_S = 365 * 24 * 3600
-MIN_T = 15 * 60 / YEAR_S
+# Option clock (since 23 Dec 2026). Volatility happens mostly while the market is open, so time is
+# counted in trading days: a session is SESSION_SHARE of a day's variance, the night before it the
+# rest; 252 days a year. The old calendar clock priced an expiry-day ATM option at 11:15 at less
+# than half of this. Checked against real closing ATM straddles for the 22 Dec 2026 expiry:
+# 17 Dec 293.75, 18 Dec 216, 21 Dec 153.75 -> this model 284, 221, 158 (calendar clock 339, 288, 145).
+SESSION_SHARE = 0.75
+SESSION_S = 375 * 60
+IV_FACTOR = 0.90            # weekly ATM volatility against India VIX (a 30-day figure), from the same prices
+HOLIDAYS = {dt.date(2026, 12, 25)}   # weekdays without trading; add new ones when NSE publishes them
+MIN_T = 15 * 60 / SESSION_S * SESSION_SHARE / 252
 
 
 def _hm(text):
@@ -177,7 +189,7 @@ def _ncdf(x):
 def bs_price(spot, strike, t_years, iv_pct, opt, R=None):
     """Black-Scholes price of a European NIFTY option (no dividends)."""
     R = R or RULES
-    s = max(float(iv_pct or R["default_iv"]), 1.0) / 100
+    s = max(float(iv_pct or R["default_iv"]) * IV_FACTOR, 1.0) / 100
     t = max(t_years, MIN_T)
     r = R["rate_pct"] / 100
     d1 = (math.log(spot / strike) + (r + 0.5 * s * s) * t) / (s * math.sqrt(t))
@@ -196,9 +208,20 @@ def next_expiry(now, R=None):
     return d
 
 
+def _trading_day(d):
+    return d.weekday() < 5 and d not in HOLIDAYS
+
+
 def _years_to(expiry, now):
-    end = IST.localize(dt.datetime.combine(expiry, dt.time(15, 30)))
-    return max((end - now).total_seconds() / YEAR_S, MIN_T)
+    """Time to expiry in years of trading time (see SESSION_SHARE)."""
+    d, left = now.date(), 0.0
+    if _trading_day(d):
+        sec = now.hour * 3600 + now.minute * 60 + now.second - 33300
+        left = SESSION_SHARE * min(max(1 - sec / SESSION_S, 0.0), 1.0)
+    while d < expiry:
+        d += dt.timedelta(days=1)
+        left += _trading_day(d)
+    return max(left / 252, MIN_T)
 
 
 def atr_points(candles, period=None, minutes=None, R=None):
@@ -396,7 +419,7 @@ def may_carry(acc, trade, spot, now, R=None):
     if gain < R["carry_min_r"] * trade.risk_pts:
         return False
     nxt = now.date() + dt.timedelta(days=1)
-    while nxt.weekday() >= 5:
+    while not _trading_day(nxt):
         nxt += dt.timedelta(days=1)
     first, nights = _ist_day(trade.entry_ts), 1
     d = first
@@ -450,12 +473,16 @@ def on_signal(db_session_factory, signal: dict, spot: float, candles=None, vix=N
                     acc.note = why
                     continue
                 acc.note = None
-                db.add(VirtualTrade(
+                trade = VirtualTrade(
                     account_key=acc.key, direction=sig, opt_type=plan["opt"], strike=plan["strike"],
                     expiry=plan["expiry"], lots=plan["lots"], qty=plan["qty"], iv=plan["iv"], atr=plan["atr"],
                     risk_pts=plan["risk_pts"], entry_index=round(spot, 2), entry_premium=plan["premium"],
                     stop_index=plan["stop"], best_index=round(spot, 2), risk_rs=plan["risk_rs"],
-                    entry_ts=_utc(now), status="OPEN"))
+                    entry_ts=_utc(now), status="OPEN")
+                db.add(trade)
+                if not replay:                     # the journal: why this trade was taken
+                    db.flush()
+                    db.add(VirtualNote(run=2, trade_id=trade.id, payload=journal.payload(signal, MODEL)))
                 acc.day_trades = (acc.day_trades or 0) + 1
             db.commit()
         except Exception as e:
