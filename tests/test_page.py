@@ -72,3 +72,16 @@ def test_page_ids():
     assert len(ids) == len(set(ids))
     assert set(re.findall(r"getElementById\('(\w+)'\)", h)) <= set(ids)
     assert "1000%" not in h
+
+
+def test_live_checks_count_each_index_apart(factory):
+    import config
+    import simple
+    import virtual
+    from models import IndicatorCheck
+    db, now = factory(), virtual._utc(config.get_ist_now())
+    for tags, rebuilt in (('["morning"]', False), ('["morning"]', False), ('["morning"]', True), ('["morning", "sym_banknifty"]', False)):
+        db.add(IndicatorCheck(ts=now, spot=25000.0, votes="{}", situation=tags, rebuilt=rebuilt))
+    db.commit()
+    x = simple.report(db)
+    assert x["live_checks_today"] == 2 and x["live_checks_others"] == {"banknifty": 1, "sensex": 0}

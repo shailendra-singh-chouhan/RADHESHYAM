@@ -62,7 +62,10 @@ def report(db):
     trades = db.query(VirtualTrade).order_by(VirtualTrade.id.desc()).limit(40).all()
     ind = db.query(IndicatorTrade).order_by(IndicatorTrade.id.desc()).limit(200).all()
     start = virtual._utc(virtual.IST.localize(virtual.dt.datetime.combine(today, virtual.dt.time(0))))
-    checks = db.query(IndicatorCheck).filter(IndicatorCheck.rebuilt.is_(False), IndicatorCheck.ts >= start).count()
+    checks = dict.fromkeys(["nifty", *scoreboard.OTHERS], 0)          # each index apart: 110-120 on a full day
+    for row in db.query(IndicatorCheck).filter(IndicatorCheck.rebuilt.is_(False), IndicatorCheck.ts >= start).all():
+        sym = scoreboard._symbol(row) or "nifty"
+        checks[sym] = checks.get(sym, 0) + 1
     flt = filters.current(db, now)
     mv = moves.read(db)
     per = {}
@@ -78,7 +81,7 @@ def report(db):
                 p["situations"][s] = round(p["situations"].get(s, 0) + (t.pnl_rs or 0), 2)
     return {
         "as_of": now.isoformat(timespec="seconds"), "phase": config.market_phase(now)["key"], "model": virtual.MODEL,
-        "price_time": shared_state.get("spot_time"), "candles_today": len(shared_state.get("candles") or []), "live_checks_today": checks,
+        "price_time": shared_state.get("spot_time"), "candles_today": len(shared_state.get("candles") or []), "live_checks_today": checks.pop("nifty"), "live_checks_others": checks,
         "rule_status": virtual._last.get("status"), "proof": proof(db),
         "accounts": [{"key": a.key, "start": a.start_capital, "equity": round(a.equity, 2)} for a in db.query(VirtualAccount).all()],
         "trades_today": [{"account": t.account_key, "direction": t.direction, "lots": t.lots, "status": t.status, "pnl": t.pnl_rs,
