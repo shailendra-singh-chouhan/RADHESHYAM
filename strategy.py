@@ -21,6 +21,7 @@ import replay
 import filters
 import scoreboard
 import virtual
+import weekend
 from config import SYMBOLS, AUTO_TRADE_ENABLED
 
 logger = logging.getLogger(__name__)
@@ -481,6 +482,7 @@ def price_poller():
             if price_usable(nifty_ts):
                 virtual.on_price(_db_factory, shared_state["spot"], vix=shared_state.get("vix"))
                 scoreboard.on_price(_db_factory, shared_state["spot"], shared_state.get("vix"))
+            weekend.tick(_db_factory, shared_state)        # special holiday trades: looks at its own dates and times
 
         except Exception as e:
             logger.error(f"Price poller error: {e}")

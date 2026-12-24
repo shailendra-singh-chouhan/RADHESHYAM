@@ -182,6 +182,17 @@ class LabRun(Base):
     payload = Column(Text, nullable=False)
 
 
+class SpecialEvent(Base):
+    """Special trades carried over a long holiday (weekend.py): one row per event, kept as JSON text."""
+    __tablename__ = "special_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    key = Column(String(20), nullable=False, unique=True, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    status = Column(String(10), nullable=False)     # OPEN / CLOSED / DONE
+    payload = Column(Text, nullable=False)
+
+
 class FilterChange(Base):
     """फ़िल्टर रजिस्टर: a situation paused or reopened for an indicator (filters.py), with the evidence."""
     __tablename__ = "filter_changes"

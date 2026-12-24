@@ -17,7 +17,7 @@ def client(monkeypatch):
     return TestClient(main.app, base_url="https://testserver", follow_redirects=False)
 
 
-PRIVATE = ("/", "/api/data", "/api/virtual", "/api/indicators", "/api/virtual/journal", "/api/lab", "/api/candles", "/api/trades", "/api/lock")
+PRIVATE = ("/", "/api/data", "/api/virtual", "/api/indicators", "/api/virtual/journal", "/api/lab", "/api/candles", "/api/trades", "/api/lock", "/api/special")
 
 
 def test_without_password_read_only(client, monkeypatch):

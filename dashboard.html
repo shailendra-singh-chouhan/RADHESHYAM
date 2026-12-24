@@ -213,6 +213,7 @@
 
 <main class="s-wrap">
   <section class="s-card" id="sNow"><h2 id="sNowT"></h2><div class="s-big" id="sNowBig">…</div><p id="sNowWhy"></p><div class="s-lines" id="sNowLines"></div></section>
+  <section class="s-card" id="wCard" hidden><h2 id="wT"></h2><div class="s-big" id="wBig"></div><p id="wWhy"></p><div class="s-lines" id="wLines"></div></section>
   <section class="s-card"><h2 id="mDayT"></h2><div class="s-big" id="mDayBig">…</div><p id="mDayWhy"></p><div class="s-lines" id="mDayLines"></div></section>
   <section class="s-card"><h2 id="mAllT"></h2><div class="s-big" id="mAllBig">…</div><p id="mAllWhy"></p><div id="mList"></div></section>
   <section class="s-card"><h2 id="mHistT"></h2><p id="mHistWhy"></p><div id="mHist"></div></section>
@@ -808,7 +809,7 @@ async function fetchBrief() {
   if (btn) btn.addEventListener('click', () => {
     _briefLang = _briefLang === 'hi' ? 'en' : 'hi';
     try { localStorage.setItem('goatLang', _briefLang); } catch (e) {}
-    renderBrief(); renderSimple(); renderMoves(); showLock(); if (_lastData) populateAll(_lastData);
+    renderBrief(); renderSimple(); renderSpecial(); renderMoves(); showLock(); if (_lastData) populateAll(_lastData);
     if (typeof renderVirtual === 'function') renderVirtual();
     if (typeof renderJournal === 'function') renderJournal();
     if (typeof renderInd === 'function') renderInd();
@@ -963,7 +964,32 @@ function renderMoves() {
     h.append(e);
   });
 }
+// === SPECIAL TRADES OVER A HOLIDAY (from /api/special) ===
+let _special = null;
+function renderSpecial() {
+  const L = _briefLang, hi = L === 'hi', w = (a, b) => hi ? a : b, x = _special && _special[0];
+  document.getElementById('wCard').hidden = !x;
+  if (!x) return;
+  const rs = v => (v > 0 ? '+' : v < 0 ? '-' : '') + '₹' + Math.abs(v).toLocaleString('en-IN'), day = _hdate(x.day, L);
+  setText('wT', w(`⭐ ख़ास सौदा: ${day}`, `⭐ Special trade: ${day}`));
+  if (!x.calls) {
+    setText('wBig', w('⏳ बाज़ार बंद होने पर तय होगा', '⏳ Fixed after the close'));
+    setText('wWhy', w('छुट्टी से पहले के आख़िरी भाव पर, आभासी पैसे से', 'At the last price before the holiday, with virtual money'));
+    _lines('wLines', []); return;
+  }
+  const r = x.results.close || x.results.open, done = !!x.results.close, h = x.history && x.history.after, pts = p => Math.round(p * x.spot / 100);
+  setText('wBig', r ? `${r.pts >= 0 ? '🟢↑' : '🔴↓'} ${Math.abs(r.pts)} ${w('अंक', 'points')}` : w(`अनुमान: ±${x.expect.move} अंक`, `Expected: ±${x.expect.move} points`));
+  setText('wWhy', r ? (done ? w('छुट्टी से पहले के भाव से, दिन के अंत तक', 'from the price before the holiday, by the end of the day') : w('छुट्टी से पहले के भाव से, खुलते ही', 'from the price before the holiday, at the open'))
+    : w(`${Math.round(x.spot).toLocaleString('en-IN')} पर तय: खुलते समय ±${x.expect.gap} अंक सामान्य है। यह अनुमान India VIX से है, दिशा नहीं बताता।`, `Fixed at ${Math.round(x.spot).toLocaleString('en-IN')}: ±${x.expect.gap} points at the open is normal. From India VIX; it says nothing about direction.`));
+  const keys = ['both', 'team', 'rule', ...Object.keys(x.calls).filter(k => k !== 'team' && k !== 'rule')];
+  _lines('wLines', [
+    h && [w(`पिछली ${h.n} लंबी छुट्टियों के बाद दिन की आम चाल`, `Usual day after ${h.n} long holidays`), w(`±${pts(h.move)} अंक, 5 में 4 बार ±${pts(h.move80)} के भीतर`, `±${pts(h.move)} points, within ±${pts(h.move80)} 4 times in 5`)],
+    ...keys.map(k => { const s = k === 'both' ? null : x.calls[k], c = r && r.calls[k];
+      return [x.names[k][L], s === 0 ? w('चुप', 'silent') : (s == null ? 'CE + PE' : s > 0 ? '🟢 CE' : '🔴 PE') + (c ? ` · ${c.with ? '✅' : '❌'} ${rs(c.rs)}` : ` · ₹${(s == null ? x.cost.CE + x.cost.PE : s > 0 ? x.cost.CE : x.cost.PE).toLocaleString('en-IN')}`), c && c.rs != null ? (c.rs > 0 ? 'up' : 'down') : '']; }),
+    w(`1 लॉट, ${x.strike} की ऑप्शन, ${_hdate(x.expiry, L)} की एक्सपायरी, अनुमानित भाव। ज़्यादा से ज़्यादा नुकसान = लगाया पैसा और खर्च। एक छुट्टी का नतीजा सबूत नहीं है।`, `1 lot, ${x.strike} option, expiry ${_hdate(x.expiry, L)}, estimated prices. The most it can lose is what was paid plus costs. One holiday proves nothing.`)]);
+}
 async function fetchMoves() {
+  try { const res = await fetch('/api/special', { cache: 'no-store' }); if (res.ok) { _special = await res.json(); renderSpecial(); } } catch (e) { console.error('fetchSpecial error:', e); }
   try { const res = await fetch('/api/moves', { cache: 'no-store' }); if (res.ok) { _moves = await res.json(); renderMoves(); } } catch (e) { console.error('fetchMoves error:', e); }
 }
 

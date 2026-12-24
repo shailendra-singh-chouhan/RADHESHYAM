@@ -124,7 +124,8 @@ CHANGES = [
     {"date": "2026-12-24", "items": [
         {"hi": "हर दिन का अलग हिसाब: किस तारीख़ को कितनी चालें आईं, कौन साथ चला, कौन उल्टा गया, और कितनी जाँचें लाइव हुईं (पहले नया दिन शुरू होते ही पिछला दिन रिपोर्ट से हट जाता था)", "en": "A record for every day: how many moves, who went along, who went against, and how many checks were live (the previous day used to drop out of the report as soon as a new one began)"},
         {"hi": "व्यावहारिक सीमा दिखाई: चाल पहचान में आने के बाद कितना हिस्सा बचता है, और बस पिछली चाल की ओर चलने से कितना साथ मिलता। इंडिकेटर को इसी से तुलना करके देखें", "en": "The practical limit is shown: how much of a move is left once it can be seen, and what simply going with the last move would have given. Indicators are to be compared with that"},
-        {"hi": "सौदे का नियम नहीं बदला", "en": "The trading rule did not change"},
+        {"hi": "ख़ास सौदा (आभासी): 25 से 27 दिसंबर की छुट्टी के पार, सोमवार 28 दिसंबर की चाल के लिए, 29 दिसंबर की एक्सपायरी में। हर इंडिकेटर, सबका बहुमत, खातों का नियम और दोनों ओर (CE + PE), 1-1 लॉट। छुट्टी से पहले तय, सोमवार को खुलते ही जाँच, 3:25 पर बंद। पाँचों खातों से अलग", "en": "Special trade (virtual): over the 25 to 27 December holiday, for Monday the 28th's move, in the 29 December expiry. Every indicator, their majority, the accounts' rule and both sides (CE + PE), 1 lot each. Fixed before the holiday, checked at Monday's open, closed at 15:25. Apart from the five accounts"},
+        {"hi": "पाँचों खातों के सौदे का नियम नहीं बदला", "en": "The trading rule of the five accounts did not change"},
     ]},
     {"date": "2026-12-23", "items": [
         {"hi": "मुख्य पैमाना बदला: पैसे का % नहीं, बल्कि बाज़ार की कितनी चालों के साथ हर इंडिकेटर और नियम चला (साथ, उल्टा, छूटी, और साथ %)", "en": "New main yardstick: not the percentage of money but how many of the market's moves each indicator and rule went along with (with, against, missed, ride %)"},

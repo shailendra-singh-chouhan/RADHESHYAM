@@ -14,6 +14,7 @@ import brief
 import config
 import journal
 import moves
+import weekend
 import replay
 import auth
 import scoreboard
@@ -263,6 +264,12 @@ def public_report(db: Session = Depends(get_db)):
 def market_moves(db: Session = Depends(get_db)):
     """The main yardstick: how many of the market's moves each indicator and rule went along with."""
     return moves.read(db)
+
+
+@router.get("/api/special")
+def special_trades(db: Session = Depends(get_db)):
+    """Special virtual trades carried over a long holiday (weekend.py)."""
+    return weekend.read(db)
 
 
 @router.get("/api/lock")

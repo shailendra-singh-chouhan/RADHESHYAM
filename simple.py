@@ -55,6 +55,7 @@ def report(db):
     import filters
     import moves
     import scoreboard
+    import weekend
     from strategy import shared_state
     now = config.get_ist_now()
     today = now.date()
@@ -92,5 +93,6 @@ def report(db):
                   "all": {c["key"]: {x: c[x] for x in ("with", "against", "missed", "ride", "old", "new", "good_days", "t")} for c in mv["list"]},
                   "reach": mv["reach"], "days": [{x: d[x] for x in ("date", "over", "checks", "live", "up", "down", "situations")} | {"list": {c[0]: c[1:] for c in d["list"]}}
                                                  for d in mv["days"][:10]]},
+        "special": weekend.read(db, prices=False),
         "indicators_known": list(scoreboard.INDICATORS),
     }
