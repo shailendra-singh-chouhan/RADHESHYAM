@@ -40,8 +40,9 @@ RULES = {
 _cache = {"at": 0.0, "data": None}
 
 
-def legs(prices, step=STEP):
-    """[(start index, end index, direction)] of the moves in one session."""
+def legs(prices, step=STEP, seen=None):
+    """[(start index, end index, direction)] of the moves in one session.
+    seen: a list that gets, for every price, the direction that could be known at that moment (no hindsight)."""
     out, lo, hi, d, start = [], 0, 0, 0, 0
     for i, p in enumerate(prices):
         if p > prices[hi]:
@@ -57,6 +58,8 @@ def legs(prices, step=STEP):
             if d or prices[start] - prices[lo] >= size:
                 out.append((start, lo, -1))
             start, d, hi = lo, 1, i
+        if seen is not None:
+            seen.append(d)
     end = hi if d > 0 else lo
     if d and abs(prices[end] - prices[start]) >= size:
         out.append((start, end, d))
@@ -106,16 +109,34 @@ def score(session):
     return out, found
 
 
-def sessions(db, now):
-    """{symbol: {day: [(second of the day, price, votes, tags)]}} from the recorded checks."""
+def reach(all_prices):
+    """What is possible in practice, over the sessions.
+    left     part of the points still to come when a move is first big enough to be seen
+    follow   ride % of simply going with the last move seen, known at that moment: the bar for every indicator"""
+    whole = left = got = 0.0
+    for prices in all_prices:
+        seen = []
+        for a, b, _ in legs(prices, seen=seen):
+            size = abs(prices[b] - prices[a])
+            whole += size
+            left += max(0.0, size - STEP * prices[0])
+        got += sum(seen[i] * (prices[i + 1] - prices[i]) for i in range(len(prices) - 1))
+    return {"left": round(left / whole * 100), "follow": round(got / whole * 100)} if whole else None
+
+
+def sessions(db, now, live=None):
+    """{symbol: {day: [(second of the day, price, votes, tags)]}} from the recorded checks.
+    live: a dict that gets {day: NIFTY checks made live, not filled in later}."""
     since = virtual._utc(now - virtual.dt.timedelta(days=KEEP_DAYS))
     out = defaultdict(lambda: defaultdict(list))
-    for ts, spot, vs, ss in db.query(IndicatorCheck.ts, IndicatorCheck.spot, IndicatorCheck.votes, IndicatorCheck.situation) \
+    for ts, spot, vs, ss, rebuilt in db.query(IndicatorCheck.ts, IndicatorCheck.spot, IndicatorCheck.votes, IndicatorCheck.situation, IndicatorCheck.rebuilt) \
             .filter(IndicatorCheck.ts >= since).order_by(IndicatorCheck.ts).all():
         t = virtual._aware(ts).astimezone(virtual.IST)
         tags = json.loads(ss)
         sym = next((s[4:] for s in tags if s.startswith("sym_")), "nifty")
         out[sym][t.date()].append((t.hour * 3600 + t.minute * 60 + t.second, spot, json.loads(vs), [s for s in tags if not s.startswith("sym_")]))
+        if live is not None and sym == "nifty" and not rebuilt:
+            live[t.date()] = live.get(t.date(), 0) + 1
     return out
 
 
@@ -139,7 +160,8 @@ def read(db, now=None):
     if now is None and _cache["data"] and time.time() - _cache["at"] < 90:
         return _cache["data"]
     fixed, now = now is not None, now or config.get_ist_now()
-    data = sessions(db, now)
+    live = {}
+    data = sessions(db, now, live)
     days = sorted(data["nifty"])
     per, found = {}, {}
     for d in days:
@@ -167,7 +189,13 @@ def read(db, now=None):
     out.sort(key=lambda c: -(c["ride"] if c["ride"] is not None else -999))
     last = max(per) if per else None
     points = data["nifty"][last] if last else []
-    data = {"step_pct": STEP * 100, "sessions": len(past), "moves": sum(len(found[d]) for d in past), "list": out, "day": None}
+    history = [{"date": d.isoformat(), "today": d == now.date(), "over": d in past, "checks": len(data["nifty"][d]), "live": live.get(d, 0),
+                "up": sum(x[2] > 0 for x in found[d]), "down": sum(x[2] < 0 for x in found[d]),
+                "situations": [s for s in scoreboard.SITUATIONS if sum(s in x[3] for x in data["nifty"][d]) * 2 > len(data["nifty"][d])],
+                "list": sorted(([k] + [_sum([per[d][k]])[x] for x in ("with", "against", "missed", "ride")] for k in names),
+                               key=lambda c: -(c[4] if c[4] is not None else -999))} for d in sorted(per, reverse=True)]
+    data = {"step_pct": STEP * 100, "sessions": len(past), "moves": sum(len(found[d]) for d in past), "list": out, "day": None,
+            "days": history, "reach": reach([[p for _, p, _, _ in data["nifty"][d]] for d in past])}
     if last:
         s = points
         data["day"] = {"date": last.isoformat(), "today": last == now.date(),

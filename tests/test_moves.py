@@ -65,3 +65,21 @@ def test_read(factory):
     assert {c["key"] for c in x["list"]} >= {"ema", "team3", "team5", "rule"}
     for c in x["list"]:
         assert c["with"] + c["against"] + c["missed"] == x["moves"]
+    assert [d["date"] for d in x["days"]][:2] == ["2026-12-21", "2026-12-18"] and len(x["days"]) == 6
+    assert not x["days"][0]["over"] and all(d["over"] for d in x["days"][1:])
+    assert sum(d["up"] + d["down"] for d in x["days"][1:]) == x["moves"] and x["days"][1]["live"] == 0
+    for c in x["list"]:
+        assert sum(r[1] for d in x["days"][1:] for r in d["list"] if r[0] == c["key"]) == c["with"]
+
+
+def test_follow_has_no_hindsight():
+    for k in range(20):
+        p, seen = _walk(k), []
+        moves.legs(p, seen=seen)
+        assert len(seen) == len(p)
+        for n in (30, 60, 90):                     # what was known then does not change when later prices arrive
+            early = []
+            moves.legs(p[:n], seen=early)
+            assert early == seen[:n]
+    assert moves.reach([[25000.0] * 50]) is None
+    assert 0 < moves.reach([_walk(k) for k in range(20)])["left"] < 100

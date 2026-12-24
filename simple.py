@@ -89,6 +89,8 @@ def report(db):
                    "weak": {k: [s for s, v in t.items() if v["state"] == "paused"] for k, t in flt["table"].items()}},
         "moves": {"sessions": mv["sessions"], "count": mv["moves"], "last_day": mv["day"] and {"date": mv["day"]["date"], "count": len(mv["day"]["moves"]),
                   "list": {c["key"]: [c["with"], c["against"], c["missed"], c["ride"]] for c in mv["day"]["list"]}},
-                  "all": {c["key"]: {x: c[x] for x in ("with", "against", "missed", "ride", "old", "new", "good_days", "t")} for c in mv["list"]}},
+                  "all": {c["key"]: {x: c[x] for x in ("with", "against", "missed", "ride", "old", "new", "good_days", "t")} for c in mv["list"]},
+                  "reach": mv["reach"], "days": [{x: d[x] for x in ("date", "over", "checks", "live", "up", "down", "situations")} | {"list": {c[0]: c[1:] for c in d["list"]}}
+                                                 for d in mv["days"][:10]]},
         "indicators_known": list(scoreboard.INDICATORS),
     }

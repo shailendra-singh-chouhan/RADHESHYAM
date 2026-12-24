@@ -215,6 +215,7 @@
   <section class="s-card" id="sNow"><h2 id="sNowT"></h2><div class="s-big" id="sNowBig">…</div><p id="sNowWhy"></p><div class="s-lines" id="sNowLines"></div></section>
   <section class="s-card"><h2 id="mDayT"></h2><div class="s-big" id="mDayBig">…</div><p id="mDayWhy"></p><div class="s-lines" id="mDayLines"></div></section>
   <section class="s-card"><h2 id="mAllT"></h2><div class="s-big" id="mAllBig">…</div><p id="mAllWhy"></p><div id="mList"></div></section>
+  <section class="s-card"><h2 id="mHistT"></h2><p id="mHistWhy"></p><div id="mHist"></div></section>
 </main>
 
 <details class="s-more" id="more"><summary id="moreT">🔎 विस्तार</summary>
@@ -920,6 +921,7 @@ function renderMoves() {
   const L = _briefLang, hi = L === 'hi', w = (a, b) => hi ? a : b, x = _moves, nm = c => c.name[L];
   setText('mDayT', w('2. इस दिन की चालें', '2. The moves of the day'));
   setText('mAllT', w('3. कौन बाज़ार के साथ चलता है?', '3. Who goes along with the market?'));
+  setText('mHistT', w('4. हर दिन का हिसाब', '4. Day by day'));
   if (!x) return;
   const tally = c => w(`साथ ${c.with} · उल्टा ${c.against} · छूटी ${c.missed}`, `with ${c.with} · against ${c.against} · missed ${c.missed}`);
   const pc = v => v == null ? '--' : (v > 0 ? '+' : '') + v + '%', col = v => v >= 10 ? 'up' : v > -10 ? 'neutral' : 'down';
@@ -946,6 +948,19 @@ function renderMoves() {
     if (c.situations.length) e.append(_el('div', 'v-meta', c.situations.map(q => `${q.name[L]}: ${pc(q.ride)}`).join(' · ')));
     const o = Object.entries(c.others || {}); if (o.length) e.append(_el('div', 'v-meta', o.map(([k, v]) => `${k === 'sensex' ? 'Sensex' : 'BankNifty'}: ${pc(v)}`).join(' · ')));
     box.append(e);
+  });
+  const r = x.reach, names = Object.fromEntries(x.list.map(c => [c.key, nm(c)]));
+  setText('mHistWhy', r ? w(`चाल पहचान में आने तक उसका कुछ हिस्सा निकल चुका होता है: औसतन ${r.left}% ही बचता है। बस पिछली चाल की ओर चलते रहने से साथ ${pc(r.follow)} मिलता। इंडिकेटर को इससे बेहतर होना चाहिए।`, `Part of a move is gone before it can be seen: ${r.left}% is left on average. Simply going with the last move seen would have given ${pc(r.follow)}. An indicator has to beat that.`) : '');
+  const h = document.getElementById('mHist'), was = new Set([...h.querySelectorAll('details[open]')].map(e => e.dataset.k));
+  h.replaceChildren();
+  (x.days || []).forEach(d => {
+    const e = _el('details', 'm-row'), s = _el('summary'), t = _el('div', 's-line'), n = d.up + d.down; e.dataset.k = d.date; e.open = was.has(d.date);
+    t.style.border = 0; t.append(_el('span', null, _hdate(d.date, L) + (d.over ? '' : w(' (चल रहा है)', ' (so far)'))), _el('b', null, w(`${n} चालें`, `${n} moves`) + (n ? ` · 🟢${d.up} 🔴${d.down}` : '')));
+    s.append(t); if (n) s.append(_el('div', 'v-meta', `👍 ${names[d.list[0][0]]} ${pc(d.list[0][4])} · 👎 ${names[d.list[d.list.length - 1][0]]} ${pc(d.list[d.list.length - 1][4])}`));
+    e.append(s);
+    if (n) d.list.forEach(c => { const l = _el('div', 's-line'); l.append(_el('span', null, names[c[0]]), _el('b', col(c[4]), `${c[1]}/${n} · ${pc(c[4])}`)); e.append(l); });
+    e.append(_el('div', 'v-meta', w(`${d.checks} जाँचें, इनमें ${d.live} लाइव`, `${d.checks} checks, ${d.live} of them live`)));
+    h.append(e);
   });
 }
 async function fetchMoves() {
