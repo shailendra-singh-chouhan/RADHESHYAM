@@ -31,7 +31,7 @@ The sections after "How to work" are dated notes, kept as they were written. Whe
 | `scoreboard.py` | Each indicator's record by situation, its own virtual account, the refill register |
 | `filters.py` | Situation filter: pauses an indicator only where it fails |
 | `moves.py` | How much of the market's moves each indicator went along with |
-| `markets.py` | The accounts' rule followed on 15 markets with real prices: past test and live record |
+| `markets.py` | The accounts' rule followed on 58 markets with real prices: past test and live record |
 | `weekend.py` | Special virtual trades over a long holiday |
 | `simple.py` | The rule's live record for the first screen, and `/api/report` |
 | `brief.py` | Daily Brief after the close |
@@ -295,6 +295,6 @@ The owner's target is not the percentage of money but how many of the market's m
 
 Asked for by the owner. For each date in `EVENTS` the calls are fixed after the last session's close, from its last recorded check: every indicator's vote, their majority, the accounts' rule, and both sides. One virtual lot each in the at-the-money option of the coming expiry. Marked at the first price after the holiday, closed at 15:25 that day, noted once more on expiry day. Nothing can be fixed once the new session has begun. If the server slept, marks come from the recorded checks and carry `late`. One row per event in `special_events`; the accounts and the frozen rule are not touched. `GET /api/special`; without prices in `/api/report`.
 
-## One rule, fifteen markets (28 Dec 2026, `markets.py`)
+## One rule, 58 markets (28 Dec 2026, `markets.py`)
 
-Asked for by the owner: NIFTY alone gives about one trade in three days, so at the edge seen in research some 430 trades (4 to 5 years) would be needed for proof. The same rule is therefore followed on 4 indices, 7 shares and 4 commodities, with real hourly prices only: ₹1 lakh of the market itself per trade, result in % less an estimated cost, no option estimate. Sessions, stops and costs were fixed before the first result was seen and stay fixed. History (about 2.9 years) is worked out once; live counting starts on 29 Dec 2026. The main history figure leaves NIFTY out, because the rule was chosen on it. Markets move together, so `t` is taken over days. `GET /api/markets`. The five accounts and the frozen rule are not touched.
+Asked for by the owner: NIFTY alone gives about one trade in three days, so at the edge seen in research some 430 trades (4 to 5 years) would be needed for proof. The same rule is therefore followed on 4 indices, the 50 shares of the NIFTY 50 (list in force since 30 Sep 2026; update `NIFTY50` after an index change) and 4 commodities, with real hourly prices only: ₹1 lakh of the market itself per trade, result in % less an estimated cost, no option estimate. Sessions, stops and costs were fixed before the first result was seen and stay fixed. History (about 2.9 years) is worked out once; live counting starts on 29 Dec 2026, with the week to the expiry of 5 Jan 2027 as the owner's target. The rule passes only with t of 2 or more over the past trades and a gain live. The main history figure leaves NIFTY out, because the rule was chosen on it. Markets move together, so `t` is taken over days. `GET /api/markets`. The five accounts and the frozen rule are not touched.

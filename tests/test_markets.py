@@ -1,4 +1,4 @@
-"""One rule on fifteen markets: the same decisions as the accounts' rule, honest exits, nothing counted twice."""
+"""One rule on many markets: the same decisions as the accounts' rule, honest exits, nothing counted twice."""
 import datetime as dt
 
 import breakout
@@ -77,6 +77,7 @@ def test_recorded_once_and_live_from_start(factory, monkeypatch):
     ss = {d: {n: [c, c + .5, c - .5, c] for n, c in enumerate([k + x for x in (0, 0, 2, 3, 4, 5, 5)])} for k, d in zip(range(100, 200), days)}
     monkeypatch.setattr(markets, "fetch", lambda key, period: ss)
     monkeypatch.setitem(markets._state, "history", None)
+    monkeypatch.setitem(markets._state, "final", {})
     now = IST.localize(dt.datetime.combine(days[-1], dt.time(23, 0)))
     n = markets.build_history(factory, now)
     assert n and markets.build_history(factory, now) == 0
@@ -87,7 +88,7 @@ def test_recorded_once_and_live_from_start(factory, monkeypatch):
     live = [d for d in days if d >= start]
     x = markets.read(db)
     assert x["live"]["all"]["n"] == len(live) * len(markets.MARKETS) and x["live"]["all"]["days"] == len(live)
-    assert x["history"]["others"]["n"] == n - n // len(markets.MARKETS) and not x["proven"]
+    assert x["history"]["others"]["n"] == n - n // len(markets.MARKETS) and x["proven"]
     assert x["today"]["crude"]["state"] in ("open", "closed") and x["today"]["nifty"]["state"] == "closed"
 
 
@@ -96,3 +97,34 @@ def test_proof_counts_days_not_trades():
     same = [(d + dt.timedelta(days=i), v, v) for i, v in enumerate((1.0, -.5, .8, .2)) for _ in range(15)]
     one = [(d + dt.timedelta(days=i), v, v) for i, v in enumerate((1.0, -.5, .8, .2))]
     assert markets.stats(same)["t"] == markets.stats(one)["t"] and markets.stats(same)["n"] == 60
+
+
+def test_the_list():
+    assert len(markets.NIFTY50) == 50 and len(markets.MARKETS) == 58
+    assert "WIPRO" not in markets.NIFTY50 and markets.MARKETS["m&m"][0] == "M&M.NS"
+
+
+def test_decided_markets_are_not_fetched_again(factory, monkeypatch):
+    calls, d = [], markets.START
+    monkeypatch.setattr(markets, "contexts", lambda ss, today: {today: CTX})
+    monkeypatch.setattr(markets, "fetch", lambda key, period: calls.append(key) or {d: _bars(100, 100, 95, 95) if key == "nifty" else _bars(100, 100, 105, 106)})
+    monkeypatch.setitem(markets._state, "final", {})
+    now = IST.localize(dt.datetime.combine(d, dt.time(13, 20)))
+    markets.refresh(factory, now)
+    calls.clear()
+    seen = markets.refresh(factory, now)
+    assert "nifty" not in calls and "tcs" in calls and seen["nifty"]["state"] == "against" and seen["tcs"]["state"] == "open"
+
+
+def test_a_good_week_alone_is_no_pass(factory, monkeypatch):
+    monkeypatch.setitem(markets._state, "history", None)
+    db = factory()
+    for i in range(30):
+        for k in markets.MARKETS:
+            live = i >= 26
+            d = (markets.START if live else dt.date(2026, 11, 1)) + dt.timedelta(days=i - 26 if live else i)
+            v = 1.0 if live else (-.5, .3)[i % 2]
+            db.add(MarketTrade(market=k, day=d, live=live, side=1, hour=2, entry=1, stop=1, exit=1, why="end", risk_pct=1, gross_pct=v, net_pct=v))
+    db.commit()
+    x = markets.read(db)
+    assert x["week"]["rs"] == 1000 and x["history"]["others"]["net"] < 0 and not x["proven"]

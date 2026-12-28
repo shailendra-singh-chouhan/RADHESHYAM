@@ -1,17 +1,20 @@
 """
-GOAT PRO — कई बाज़ार, एक ही नियम (the same rule on fifteen markets)
+GOAT PRO — कई बाज़ार, एक ही नियम (the same rule on 58 markets)
 
 Asked for by the owner on 28 Dec 2026: one market gives about one trade in three days, far too few to
 judge a rule. So the accounts' rule (breakout.py: first-hour break in the direction of the daily trend,
-stop at a quarter of the average daily range, out at the end of the session) is followed on 15 markets.
+stop at a quarter of the average daily range, out at the end of the session) is followed on 4 indices, all
+50 shares of the NIFTY 50 (the list in force since 30 Sep 2026) and 4 commodities.
 
     prices    only real ones, hourly bars from Yahoo. No option price is estimated: a trade is ₹1 lakh
               of the thing itself, up or down, and its result is the move in %, less an estimated cost.
     session   India 9:15–15:30, out at 15:15. Commodities 9:30–22:30 (Yahoo's bars start at :30), out at
               22:30. Their prices are the US futures in dollars, not MCX's in rupees.
     history   the past ~2.9 years, once, as a test on markets the rule was NOT chosen on (NIFTY is the one
-              it was chosen on, so it is left out of the main figure).
-    live      sessions from START on. The rule was fixed before them.
+              it was chosen on, so it is left out of the main figure). Today's list of shares is used for the
+              past too, which flatters it a little: companies that fell out of the index are missing.
+    live      sessions from START on. The rule was fixed before them. The owner's target is the week from
+              the expiry of 29 December to the expiry of 5 January; counting goes on after it.
 
 A session's trade follows from its bars alone, so nothing is lost when the server sleeps: it is worked
 out at the next start. The rule, sessions and costs were fixed before the first result was seen.
@@ -37,31 +40,41 @@ logger = logging.getLogger(__name__)
 HOUR = 3600
 START = dt.date(2026, 12, 29)
 STAKE = 100000                                       # ₹ of the market per trade
-NEED_DAYS, NEED_T = 60, 2.0
+WEEK_END = dt.date(2027, 1, 5)
+NEED_T = 2.0
 GROUPS = {   # open, hours until the exit, cost of a round trip in % (taxes, fees, slippage: an estimate)
     "index": {"open": 9 * HOUR + 900, "exit": 6, "cost": 0.07, "name": ("इंडेक्स", "Indices")},
     "stock": {"open": 9 * HOUR + 900, "exit": 6, "cost": 0.09, "name": ("शेयर", "Shares")},
     "commodity": {"open": 9 * HOUR + 1800, "exit": 13, "cost": 0.06, "name": ("कमोडिटी", "Commodities")},
+}
+NIFTY50 = {   # NSE symbol: name
+    "ADANIENT": "Adani Enterprises", "ADANIPORTS": "Adani Ports", "APOLLOHOSP": "Apollo Hospitals", "ASIANPAINT": "Asian Paints",
+    "AXISBANK": "Axis Bank", "BAJAJ-AUTO": "Bajaj Auto", "BAJFINANCE": "Bajaj Finance", "BAJAJFINSV": "Bajaj Finserv",
+    "BEL": "Bharat Electronics", "BHARTIARTL": "Bharti Airtel", "BSE": "BSE", "CIPLA": "Cipla",
+    "COALINDIA": "Coal India", "DRREDDY": "Dr Reddy's", "EICHERMOT": "Eicher Motors", "ETERNAL": "Eternal",
+    "GRASIM": "Grasim", "HCLTECH": "HCLTech", "HDFCBANK": "HDFC Bank", "HDFCLIFE": "HDFC Life",
+    "HINDALCO": "Hindalco", "HINDUNILVR": "Hindustan Unilever", "ICICIBANK": "ICICI Bank", "INDIGO": "IndiGo",
+    "INFY": "Infosys", "ITC": "ITC", "JIOFIN": "Jio Financial", "JSWSTEEL": "JSW Steel",
+    "KOTAKBANK": "Kotak Bank", "LT": "L&T", "M&M": "Mahindra & Mahindra", "MARUTI": "Maruti Suzuki",
+    "MAXHEALTH": "Max Healthcare", "NESTLEIND": "Nestle India", "NTPC": "NTPC", "ONGC": "ONGC",
+    "POWERGRID": "Power Grid", "RELIANCE": "Reliance", "SBILIFE": "SBI Life", "SBIN": "SBI",
+    "SHRIRAMFIN": "Shriram Finance", "SUNPHARMA": "Sun Pharma", "TCS": "TCS", "TATACONSUM": "Tata Consumer",
+    "TMPV": "Tata Motors PV", "TATASTEEL": "Tata Steel", "TECHM": "Tech Mahindra", "TITAN": "Titan",
+    "TRENT": "Trent", "ULTRACEMCO": "UltraTech Cement",
 }
 MARKETS = {  # key: (Yahoo symbol, group, Hindi, English, minutes Yahoo is late)
     "nifty": ("^NSEI", "index", "NIFTY", "NIFTY", 2),
     "banknifty": ("^NSEBANK", "index", "BankNifty", "BankNifty", 2),
     "finnifty": ("NIFTY_FIN_SERVICE.NS", "index", "FinNifty", "FinNifty", 2),
     "sensex": ("^BSESN", "index", "Sensex", "Sensex", 20),
-    "reliance": ("RELIANCE.NS", "stock", "Reliance", "Reliance", 2),
-    "hdfcbank": ("HDFCBANK.NS", "stock", "HDFC Bank", "HDFC Bank", 2),
-    "icicibank": ("ICICIBANK.NS", "stock", "ICICI Bank", "ICICI Bank", 2),
-    "sbin": ("SBIN.NS", "stock", "SBI", "SBI", 2),
-    "infy": ("INFY.NS", "stock", "Infosys", "Infosys", 2),
-    "tcs": ("TCS.NS", "stock", "TCS", "TCS", 2),
-    "lt": ("LT.NS", "stock", "L&T", "L&T", 2),
     "crude": ("CL=F", "commodity", "क्रूड ऑयल", "Crude oil", 20),
     "natgas": ("NG=F", "commodity", "नैचुरल गैस", "Natural gas", 20),
     "gold": ("GC=F", "commodity", "सोना", "Gold", 20),
     "silver": ("SI=F", "commodity", "चाँदी", "Silver", 20),
 }
+MARKETS.update({k.lower(): (k + ".NS", "stock", v, v, 2) for k, v in NIFTY50.items()})
 _lock = threading.Lock()
-_state = {"now": {}, "at": None, "history": None, "error": None, "started": False}
+_state = {"now": {}, "at": None, "history": None, "error": None, "started": False, "final": {}}
 
 
 # ─── Data ───────────────────────────────────────────────────────────
@@ -181,12 +194,18 @@ def build_history(factory, now=None):
 
 def refresh(factory, now=None):
     """Today's state of every market, and every finished session since START that is not stored yet."""
-    now, seen = now or config.get_ist_now(), {}
+    now = now or config.get_ist_now()
+    today = now.date()
+    if _state["final"].get("day") != today:
+        _state["final"] = {"day": today}
+    final, seen = _state["final"], {}
     for key, m in MARKETS.items():
+        if key in final:                                # decided for today: nothing more to fetch
+            seen[key] = final[key]
+            continue
         db = factory()
         try:
-            ss = fetch(key, "6mo")
-            today = now.date()
+            ss = fetch(key, "3mo")
             ctxs = contexts(ss, today)
             have = {d for (d,) in db.query(MarketTrade.day).filter(MarketTrade.market == key, MarketTrade.live.is_(True)).all()}
             for d in [d for d in ss if START <= d <= today and d not in have]:
@@ -196,6 +215,8 @@ def refresh(factory, now=None):
             db.commit()
             if today in ss:
                 seen[key] = session(ss[today], ctxs.get(today), m[1], hours_done(today, key, now))
+                if seen[key]["state"] in ("closed", "against", "none"):
+                    final[key] = seen[key]
         except Exception as e:
             db.rollback()
             _state["error"] = f"{key}: {type(e).__name__}"
@@ -236,7 +257,7 @@ def read(db):
         old = [r for r in db.query(MarketTrade).filter(MarketTrade.live.is_(False)).all() if r.market in MARKETS]
         h = _figures(old)
         h.update({"from": min(r.day for r in old).isoformat(), "to": max(r.day for r in old).isoformat()} if old else {})
-        _state["history"] = h if len({r.market for r in old}) == len(MARKETS) else None
+        _state["history"] = h if old and len({r.market for r in old}) >= 0.9 * len(MARKETS) else None
     else:
         h = _state["history"]
     live = [r for r in db.query(MarketTrade).filter(MarketTrade.live.is_(True)).order_by(MarketTrade.day.desc(), MarketTrade.id.desc()).all() if r.market in MARKETS]
@@ -245,8 +266,13 @@ def read(db):
     with _lock:
         now, at = dict(_state["now"]), _state["at"]
     keep = ("state", "side", "why")
-    return {"start": START.isoformat(), "stake": STAKE, "need": {"days": NEED_DAYS, "t": NEED_T},
-            "proven": bool(a["n"] and a["days"] >= NEED_DAYS and a["t"] >= NEED_T),
+    f = lambda rs: stats([(r.day, r.gross_pct, r.net_pct) for r in rs])
+    days = sorted({r.day for r in live}, reverse=True)
+    week = f([r for r in live if r.day <= WEEK_END])
+    passed = bool(h["others"]["n"] and h["others"]["t"] >= NEED_T and a["n"] and a["net"] > 0)
+    return {"start": START.isoformat(), "stake": STAKE, "need": {"t": NEED_T}, "proven": passed,
+            "week": dict(week, to=WEEK_END.isoformat(), over=config.get_ist_now().date() > WEEK_END),
+            "days": [dict(f([r for r in live if r.day == d]), day=d.isoformat()) for d in days[:10]],
             "names": {k: {"hi": m[2], "en": m[3], "group": m[1]} for k, m in MARKETS.items()},
             "groups": {g: {"hi": v["name"][0], "en": v["name"][1], "cost_pct": v["cost"]} for g, v in GROUPS.items()},
             "at": at.isoformat(timespec="seconds") if at else None, "error": _state["error"],
@@ -262,20 +288,22 @@ def _quiet(now):
 
 
 def _loop(factory):
+    """Every half hour, at :20 and :50, when the last hour's bars are complete; the past once, in quiet hours."""
     time.sleep(100)
-    first, past = True, False
+    slot, tries = None, 0
     while True:
         try:
             now = config.get_ist_now()
-            if first or now.weekday() < 5 and now.hour >= 9:
+            this = (now.date(), now.hour, now.minute >= 50) if now.minute >= 20 else (now.date(), now.hour - 1, True)
+            if slot is None or this != slot and now.weekday() < 5 and now.hour >= 9:
                 refresh(factory, now)
-                first = False
-            if not past and _quiet(now):
+                slot = this
+            if tries < 3 and _quiet(now):
+                tries += 1
                 build_history(factory, now)
-                past = True
         except Exception as e:
             logger.error(f"Markets: loop: {e}")
-        time.sleep(600)
+        time.sleep(60)
 
 
 def start(factory):
