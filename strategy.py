@@ -502,6 +502,8 @@ def indicator_poller(db_session_factory=None):
             brief.maybe_build_eod(db_session_factory)
             # Replay lab: after 15:55 IST, replay the last 5 days once (own thread, own DB)
             replay.maybe_run_daily(db_session_factory)
+            # Indicator records: after 16:10 IST, complete BankNifty / Sensex sessions with gaps
+            scoreboard.maybe_fill_gaps(db_session_factory)
 
             spot = shared_state.get("spot", 0)
             if spot <= 0:

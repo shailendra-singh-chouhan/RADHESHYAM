@@ -123,6 +123,8 @@ FREEZE = {"since": "2026-12-23", "decisions": 40}
 CHANGES = [
     {"date": "2026-12-28", "items": [
         {"hi": "ख़ास सौदे के नतीजे के साथ अब समय लिखा है: सुबह का भाव अभी का भाव न समझा जाए", "en": "The special trade's result now shows its time, so the morning price is not taken for the current one"},
+        {"hi": "Sensex की जाँचें फिर दर्ज होने लगीं: Yahoo से Sensex का भाव 15 मिनट देर से आता है, इसलिए हर जाँच पुरानी मानकर छोड़ी जा रही थी। अब वह अपने भाव के असली समय पर दर्ज होती है", "en": "Sensex checks are recorded again: Yahoo sends Sensex prices 15 minutes late, so every check was dropped as old. Each is now recorded at the real time of its price"},
+        {"hi": "BankNifty या Sensex के जिस दिन की जाँचें छूटी हों, वे शाम 4:10 के बाद उसी दिन के भाव से भरी जाती हैं और 'बाद में बनी' गिनी जाती हैं, लाइव नहीं", "en": "Checks missed on BankNifty or Sensex are filled after 16:10 from that day's prices and counted as rebuilt, not live"},
         {"hi": "पाँचों खातों के सौदे का नियम नहीं बदला", "en": "The trading rule of the five accounts did not change"},
     ]},
     {"date": "2026-12-24", "items": [

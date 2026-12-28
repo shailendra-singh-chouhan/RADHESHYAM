@@ -43,6 +43,9 @@ INDICATORS = {
     "bnf": ("BankNifty का साथ", "BankNifty agreement"),
 }
 OTHERS = {"banknifty": ("BankNifty पर", "On BankNifty"), "sensex": ("Sensex पर", "On Sensex")}   # recorded, not traded
+LATE_FEEDS = {"sensex": 25 * 60}   # Yahoo's BSE prices come 15 minutes late; older than this = a stuck feed
+FULL_DAY = 100                     # a full session has 110-120 checks
+_gap_day = None
 SITUATIONS = {
     "morning": ("सुबह (11 बजे तक)", "Morning (till 11:00)"), "midday": ("दोपहर (11 से 1)", "Midday (11:00–13:00)"),
     "afternoon": ("1 बजे के बाद", "After 13:00"),
@@ -179,10 +182,19 @@ def _fill_later(db, cut, symbol, spot, scale=1.0):
             row.after30 = round((spot - row.spot) * scale, 2)
 
 
+def _data_time(symbol, last_candle_seconds, now):
+    """The moment the index's newest price belongs to. Yahoo sends BSE prices 15 minutes late (NSE ones
+    at once), so a Sensex check is recorded at the time of its own price, never at the time it arrived."""
+    late = now.hour * 3600 + now.minute * 60 + now.second - last_candle_seconds
+    if symbol not in LATE_FEEDS or not 120 < late <= LATE_FEEDS[symbol]:
+        return now
+    return now.replace(hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(seconds=last_candle_seconds + 60)
+
+
 def on_other(factory, symbol, signal, spot, candles, ctx, vix, nifty_spot, now=None):
     """The same record on another index (no trades). Moves are stored in NIFTY-sized points."""
     import breakout
-    now = now or config.get_ist_now()
+    now = _data_time(symbol, candles[-1][0], now or config.get_ist_now())
     sec = now.hour * 3600 + now.minute * 60 + now.second
     if not factory or not virtual._trading_day(now.date()) or not 33300 <= sec <= 55800 or not virtual._fresh(candles[-1][0], now):
         return
@@ -190,6 +202,9 @@ def on_other(factory, symbol, signal, spot, candles, ctx, vix, nifty_spot, now=N
     with _lock:
         db = factory()
         try:
+            near = db.query(IndicatorCheck).filter(IndicatorCheck.ts > virtual._utc(now - dt.timedelta(seconds=60))).all()
+            if any(_symbol(r) == symbol for r in near):
+                return                             # no newer price since the last check (a late feed after the close)
             _fill_later(db, virtual._utc(now - dt.timedelta(seconds=AHEAD_S)), symbol, spot, nifty_spot / spot)
             db.add(IndicatorCheck(ts=virtual._utc(now), spot=round(spot, 2), votes=json.dumps(v), rebuilt=False,
                                   situation=json.dumps(situation(candles, ctx, vix, now.date()) + ["sym_" + symbol])))
@@ -332,6 +347,63 @@ def backfill(factory):
         return n
     finally:
         db.close()
+
+
+def fill_gaps(factory, now=None):
+    """Past sessions with too few checks on BankNifty or Sensex, completed from 1-minute candles and
+    marked rebuilt. Rows already there are left as they are. Returns the number of rows written."""
+    import breakout
+    import replay
+    now, n = now or config.get_ist_now(), 0
+    db = factory()
+    try:
+        have = {s: {} for s in OTHERS}
+        for r in db.query(IndicatorCheck).filter(IndicatorCheck.ts >= virtual._utc(now - dt.timedelta(days=30))).all():
+            if _symbol(r) in have:
+                t = virtual._aware(r.ts).astimezone(virtual.IST)
+                have[_symbol(r)].setdefault(t.date(), []).append(t.hour * 3600 + t.minute * 60 + t.second)
+        last = now.date() if now.time() >= dt.time(15, 50) else now.date() - dt.timedelta(days=1)
+        for sym in OTHERS:
+            thin = {d for d in (last - dt.timedelta(days=i) for i in range(28)) if config.is_trading_day(d) and len(have[sym].get(d, [])) < FULL_DAY}
+            if not thin:
+                continue
+            ctxs = breakout.contexts(period="1y", symbol=sym, now=now + dt.timedelta(days=1))
+            for day, candles, vix in replay.fetch_month(now=now, symbol=sym):
+                if day not in thin:
+                    continue
+                ctx, at, known = ctxs.get(day), {c[0]: c for c in candles}, have[sym].get(day, [])
+                scale = 25500 / candles[0][4]                       # NIFTY-sized points
+                for i, sig, spot in replay.engine_checks(candles):
+                    cs, sec = candles[:i], candles[i][0]
+                    if any(abs(sec - k) <= 100 for k in known):
+                        continue
+                    later = at.get(sec + AHEAD_S - 60)
+                    db.add(IndicatorCheck(ts=virtual._utc(replay._at(day, sec)), spot=round(spot, 2), rebuilt=True,
+                                          votes=json.dumps(votes(sig, spot, breakout.signal(cs, spot, ctx, sec), ctx)),
+                                          situation=json.dumps(situation(cs, ctx, vix, day) + ["sym_" + sym]),
+                                          after30=round((later[4] - spot) * scale, 2) if later else None))
+                    n += 1
+            db.commit()
+        if n:
+            filters.reset()
+        logger.info(f"Scoreboard: {n} missing checks filled")
+        return n
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Scoreboard: gap error: {e}")
+        return n
+    finally:
+        db.close()
+
+
+def maybe_fill_gaps(factory):
+    """Called every indicator cycle: once a session after 16:10 IST, in its own thread."""
+    global _gap_day
+    now = config.get_ist_now()
+    if not factory or _gap_day == now.date() or not config.is_trading_day(now.date()) or now.time() < dt.time(16, 10):
+        return
+    _gap_day = now.date()
+    threading.Thread(target=fill_gaps, args=(factory,), daemon=True, name="scoreboard_gaps").start()
 
 
 def start_backfill(factory, delay=90):
