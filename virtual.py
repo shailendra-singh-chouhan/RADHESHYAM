@@ -121,6 +121,10 @@ FREEZE = {"since": "2026-12-23", "decisions": 40}
 # बदलाव की डायरी: every change, newest day first, dated by the day it was made. Shown on the dashboard.
 # Add to today's entry (or a new one on top) with every change; never delete old entries.
 CHANGES = [
+    {"date": "2026-12-28", "items": [
+        {"hi": "ख़ास सौदे के नतीजे के साथ अब समय लिखा है: सुबह का भाव अभी का भाव न समझा जाए", "en": "The special trade's result now shows its time, so the morning price is not taken for the current one"},
+        {"hi": "पाँचों खातों के सौदे का नियम नहीं बदला", "en": "The trading rule of the five accounts did not change"},
+    ]},
     {"date": "2026-12-24", "items": [
         {"hi": "हर दिन का अलग हिसाब: किस तारीख़ को कितनी चालें आईं, कौन साथ चला, कौन उल्टा गया, और कितनी जाँचें लाइव हुईं (पहले नया दिन शुरू होते ही पिछला दिन रिपोर्ट से हट जाता था)", "en": "A record for every day: how many moves, who went along, who went against, and how many checks were live (the previous day used to drop out of the report as soon as a new one began)"},
         {"hi": "व्यावहारिक सीमा दिखाई: चाल पहचान में आने के बाद कितना हिस्सा बचता है, और बस पिछली चाल की ओर चलने से कितना साथ मिलता। इंडिकेटर को इसी से तुलना करके देखें", "en": "The practical limit is shown: how much of a move is left once it can be seen, and what simply going with the last move would have given. Indicators are to be compared with that"},
