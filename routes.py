@@ -13,6 +13,7 @@ import trading
 import brief
 import config
 import journal
+import markets
 import moves
 import weekend
 import replay
@@ -270,6 +271,12 @@ def market_moves(db: Session = Depends(get_db)):
 def special_trades(db: Session = Depends(get_db)):
     """Special virtual trades carried over a long holiday (weekend.py)."""
     return weekend.read(db)
+
+
+@router.get("/api/markets")
+def many_markets(db: Session = Depends(get_db)):
+    """The accounts' rule followed on fifteen markets with real prices (markets.py)."""
+    return markets.read(db)
 
 
 @router.get("/api/lock")

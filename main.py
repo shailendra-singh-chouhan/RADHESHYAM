@@ -16,6 +16,7 @@ import routes
 import strategy
 import stocks
 import journal
+import markets
 import scoreboard
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -88,6 +89,7 @@ async def lifespan(app: FastAPI):
     # Trade journal: rebuild the reasons of trades made before it existed (once)
     journal.start_backfill(SessionLocal)
     scoreboard.start_backfill(SessionLocal)
+    markets.start(SessionLocal)
 
     # Start stock poller
     stocks.start_stock_poller()

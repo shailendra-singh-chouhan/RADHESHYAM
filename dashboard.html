@@ -214,6 +214,7 @@
 <main class="s-wrap">
   <section class="s-card" id="sNow"><h2 id="sNowT"></h2><div class="s-big" id="sNowBig">…</div><p id="sNowWhy"></p><div class="s-lines" id="sNowLines"></div></section>
   <section class="s-card" id="wCard" hidden><h2 id="wT"></h2><div class="s-big" id="wBig"></div><p id="wWhy"></p><div class="s-lines" id="wLines"></div></section>
+  <section class="s-card" id="kCard" hidden><h2 id="kT"></h2><div class="s-big" id="kBig"></div><p id="kWhy"></p><div class="s-lines" id="kLines"></div><details class="m-row"><summary id="kMoreT"></summary><div class="s-lines" id="kMore"></div></details></section>
   <section class="s-card"><h2 id="mDayT"></h2><div class="s-big" id="mDayBig">…</div><p id="mDayWhy"></p><div class="s-lines" id="mDayLines"></div></section>
   <section class="s-card"><h2 id="mAllT"></h2><div class="s-big" id="mAllBig">…</div><p id="mAllWhy"></p><div id="mList"></div></section>
   <section class="s-card"><h2 id="mHistT"></h2><p id="mHistWhy"></p><div id="mHist"></div></section>
@@ -809,7 +810,7 @@ async function fetchBrief() {
   if (btn) btn.addEventListener('click', () => {
     _briefLang = _briefLang === 'hi' ? 'en' : 'hi';
     try { localStorage.setItem('goatLang', _briefLang); } catch (e) {}
-    renderBrief(); renderSimple(); renderSpecial(); renderMoves(); showLock(); if (_lastData) populateAll(_lastData);
+    renderBrief(); renderSimple(); renderSpecial(); renderMarkets(); renderMoves(); showLock(); if (_lastData) populateAll(_lastData);
     if (typeof renderVirtual === 'function') renderVirtual();
     if (typeof renderJournal === 'function') renderJournal();
     if (typeof renderInd === 'function') renderInd();
@@ -989,7 +990,32 @@ function renderSpecial() {
       return [x.names[k][L], s === 0 ? w('चुप', 'silent') : (s == null ? 'CE + PE' : s > 0 ? '🟢 CE' : '🔴 PE') + (c ? ` · ${c.with ? '✅' : '❌'} ${rs(c.rs)}` : ` · ₹${(s == null ? x.cost.CE + x.cost.PE : s > 0 ? x.cost.CE : x.cost.PE).toLocaleString('en-IN')}`), c && c.rs != null ? (c.rs > 0 ? 'up' : 'down') : '']; }),
     w(`1 लॉट, ${x.strike} की ऑप्शन, ${_hdate(x.expiry, L)} की एक्सपायरी, अनुमानित भाव। ज़्यादा से ज़्यादा नुकसान = लगाया पैसा और खर्च। एक छुट्टी का नतीजा सबूत नहीं है।`, `1 lot, ${x.strike} option, expiry ${_hdate(x.expiry, L)}, estimated prices. The most it can lose is what was paid plus costs. One holiday proves nothing.`)]);
 }
+// === ONE RULE, FIFTEEN MARKETS (from /api/markets) ===
+let _markets = null;
+function renderMarkets() {
+  const L = _briefLang, hi = L === 'hi', w = (a, b) => hi ? a : b, x = _markets;
+  document.getElementById('kCard').hidden = !x;
+  if (!x) return;
+  const rs = v => (v > 0 ? '+' : v < 0 ? '-' : '') + '₹' + Math.abs(v).toLocaleString('en-IN'), cls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+  const a = x.live.all, h = x.history, keys = Object.keys(x.names), nm = k => x.names[k][L], side = s => s > 0 ? '🟢 ' + w('ऊपर', 'up') : '🔴 ' + w('नीचे', 'down');
+  setText('kT', w('🧺 15 बाज़ार, एक ही नियम', '🧺 15 markets, one rule'));
+  setText('kBig', a.n ? w(`${a.n} लाइव सौदे · ${a.win}% सही`, `${a.n} live trades · ${a.win}% right`) : w('लाइव गिनती 29 दिसंबर से', 'Live count from 29 December'));
+  setText('kWhy', w('असली भाव, हर सौदा ₹1 लाख का (अभ्यास)। नतीजा अनुमानित खर्च काटकर।', 'Real prices, ₹1 lakh a trade (practice). Results are after estimated costs.'));
+  const T = x.today, on = keys.filter(k => T[k] && T[k].rs != null), cnt = s => keys.filter(k => T[k] && s.includes(T[k].state)).length;
+  _lines('kLines', [
+    a.n && [w('लाइव: एक सौदे का औसत', 'Live: average per trade'), rs(a.rs), cls(a.rs)],
+    a.n && [w('लाइव: कुल', 'Live: total'), rs(a.total_rs), cls(a.total_rs)],
+    h && h.others.n && [w(`पुराने ${h.others.n.toLocaleString('en-IN')} सौदे (NIFTY छोड़कर): औसत`, `${h.others.n.toLocaleString('en-IN')} past trades (without NIFTY): average`), `${rs(h.others.rs)} · ${h.others.win}% ${w('सही', 'right')}`, cls(h.others.rs)],
+    ...on.map(k => [`${nm(k)} · ${w('आज', 'today')} · ${side(T[k].side)}${T[k].state === 'open' ? ' · ' + w('चालू', 'open') : ''}`, rs(T[k].rs), cls(T[k].rs)]),
+    Object.keys(T).length ? w(`आज: ${on.length} सौदे, ${cnt(['forming', 'waiting'])} इंतज़ार में, ${cnt(['against'])} बड़े रुझान के उलट, ${cnt(['none'])} में रेंज नहीं टूटी${cnt(['nodata']) ? `, ${cnt(['nodata'])} का डेटा अधूरा` : ''}।`, `Today: ${on.length} trades, ${cnt(['forming', 'waiting'])} waiting, ${cnt(['against'])} against the trend, ${cnt(['none'])} without a break${cnt(['nodata']) ? `, ${cnt(['nodata'])} with incomplete data` : ''}.`) : null,
+    x.proven ? w('✅ लाइव में नियम पास हुआ।', '✅ The rule has passed live.') : w(`⚠️ अभी साबित नहीं: ${x.need.days} दिन के लाइव सौदे और साफ़ बढ़त चाहिए। बाज़ार साथ-साथ चलते हैं, इसलिए सबूत दिनों से गिना जाता है।`, `⚠️ Not proven: ${x.need.days} days of live trades and a clear edge are needed. Markets move together, so proof is counted by days.`)]);
+  setText('kMoreT', w('हर बाज़ार का हिसाब', 'Market by market'));
+  _lines('kMore', keys.flatMap(k => { const o = h && h.markets[k], l = x.live.markets[k];
+    return [[nm(k) + (l.n ? ` · ${w('लाइव', 'live')} ${l.n}` : ''), l.n ? rs(l.rs) : '—', l.n ? cls(l.rs) : ''], o && o.n && [w(`   पुराने ${o.n} सौदे, औसत`, `   ${o.n} past trades, average`), `${rs(o.rs)} · ${o.win}%`, cls(o.rs)]]; })
+    .concat([w('कमोडिटी के भाव अमेरिकी वायदा के हैं (डॉलर में), MCX के नहीं; Sensex और कमोडिटी के भाव थोड़ी देर से आते हैं।', 'Commodity prices are US futures (in dollars), not MCX; Sensex and commodity prices come a little late.')]));
+}
 async function fetchMoves() {
+  try { const res = await fetch('/api/markets', { cache: 'no-store' }); if (res.ok) { _markets = await res.json(); renderMarkets(); } } catch (e) { console.error('fetchMarkets error:', e); }
   try { const res = await fetch('/api/special', { cache: 'no-store' }); if (res.ok) { _special = await res.json(); renderSpecial(); } } catch (e) { console.error('fetchSpecial error:', e); }
   try { const res = await fetch('/api/moves', { cache: 'no-store' }); if (res.ok) { _moves = await res.json(); renderMoves(); } } catch (e) { console.error('fetchMoves error:', e); }
 }

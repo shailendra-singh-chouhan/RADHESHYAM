@@ -8,7 +8,7 @@ VirtualAccount / VirtualTrade : virtual-money paper accounts that follow the
 LabRun       : results of the replay lab (see replay.py)
 """
 
-from sqlalchemy import Boolean, Column, Integer, Float, String, DateTime, Date, Text
+from sqlalchemy import Boolean, Column, Integer, Float, String, DateTime, Date, Text, UniqueConstraint
 from sqlalchemy.sql import func
 from database import Base
 
@@ -191,6 +191,26 @@ class SpecialEvent(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     status = Column(String(10), nullable=False)     # OPEN / CLOSED / DONE
     payload = Column(Text, nullable=False)
+
+
+class MarketTrade(Base):
+    """The rule on fifteen markets (markets.py): one finished trade of one session, real prices."""
+    __tablename__ = "market_trades"
+    __table_args__ = (UniqueConstraint("market", "day", name="uq_market_trades_market_day"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    market = Column(String(20), nullable=False, index=True)
+    day = Column(Date, nullable=False)
+    live = Column(Boolean, nullable=False, index=True)      # False = worked out from past prices
+    side = Column(Integer, nullable=False)                  # 1 up, -1 down
+    hour = Column(Integer, nullable=False)                  # hours after the open
+    entry = Column(Float, nullable=False)
+    stop = Column(Float, nullable=False)
+    exit = Column(Float, nullable=False)
+    why = Column(String(10), nullable=False)                # stop / end
+    risk_pct = Column(Float, nullable=False)
+    gross_pct = Column(Float, nullable=False)
+    net_pct = Column(Float, nullable=False)
 
 
 class FilterChange(Base):

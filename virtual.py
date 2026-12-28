@@ -125,6 +125,7 @@ CHANGES = [
         {"hi": "ख़ास सौदे के नतीजे के साथ अब समय लिखा है: सुबह का भाव अभी का भाव न समझा जाए", "en": "The special trade's result now shows its time, so the morning price is not taken for the current one"},
         {"hi": "Sensex की जाँचें फिर दर्ज होने लगीं: Yahoo से Sensex का भाव 15 मिनट देर से आता है, इसलिए हर जाँच पुरानी मानकर छोड़ी जा रही थी। अब वह अपने भाव के असली समय पर दर्ज होती है", "en": "Sensex checks are recorded again: Yahoo sends Sensex prices 15 minutes late, so every check was dropped as old. Each is now recorded at the real time of its price"},
         {"hi": "BankNifty या Sensex के जिस दिन की जाँचें छूटी हों, वे शाम 4:10 के बाद उसी दिन के भाव से भरी जाती हैं और 'बाद में बनी' गिनी जाती हैं, लाइव नहीं", "en": "Checks missed on BankNifty or Sensex are filled after 16:10 from that day's prices and counted as rebuilt, not live"},
+        {"hi": "नया: वही एक नियम अब 15 बाज़ारों पर (4 इंडेक्स, 7 शेयर, 4 कमोडिटी), केवल असली भाव से, हर सौदा ₹1 लाख का। पुराने डेटा पर एक बार परख, और 29 दिसंबर से लाइव गिनती। पाँचों खातों से अलग", "en": "New: the same rule on 15 markets (4 indices, 7 shares, 4 commodities), real prices only, ₹1 lakh a trade. Tested once on past data, counted live from 29 December. Apart from the five accounts"},
         {"hi": "पाँचों खातों के सौदे का नियम नहीं बदला", "en": "The trading rule of the five accounts did not change"},
     ]},
     {"date": "2026-12-24", "items": [
