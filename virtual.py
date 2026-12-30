@@ -121,6 +121,12 @@ FREEZE = {"since": "2026-12-23", "decisions": 40}
 # बदलाव की डायरी: every change, newest day first, dated by the day it was made. Shown on the dashboard.
 # Add to today's entry (or a new one on top) with every change; never delete old entries.
 CHANGES = [
+    {"date": "2026-12-30", "items": [
+        {"hi": "आज देखा: 4 चालें (2 ऊपर, 2 नीचे), एक दिशा वाला दिन। MACD 3 चालों के साथ चला (1 उल्टी); EMA का साथ सबसे ज़्यादा रहा (58%, 2 साथ, 2 छूटीं); कल का हाई-लो सबसे पीछे (-9%)। नियम 1 के साथ चला, 2 उल्टी, 1 छूटी। एक दिन का नतीजा सबूत नहीं है", "en": "Seen today: 4 moves (2 up, 2 down), a trending day. MACD went along with 3 (1 against); EMA had the best ride (58%, 2 with, 2 missed); the previous day's high/low did worst (-9%). The rule went along with 1, against 2, missed 1. One day is not proof"},
+        {"hi": "29 दिसंबर को देखा (एक्सपायरी का दिन): 3 चालें (1 ऊपर, 2 नीचे)। BankNifty का साथ और VWAP 2-2 चालों के साथ चले (1-1 उल्टी); Supertrend, RSI और MACD ने तीनों छोड़ीं; नियम 1 साथ, 1 उल्टी, 1 छूटी", "en": "Seen on 29 December (expiry day): 3 moves (1 up, 2 down). BankNifty agreement and VWAP went along with 2 each (1 against each); Supertrend, RSI and MACD missed all three; the rule 1 with, 1 against, 1 missed"},
+        {"hi": "कुल रिकॉर्ड (25 दिन, 85 चालें): RSI और BankNifty का साथ सबसे ऊपर, पर साथ केवल 6% (t 1.2 और 1.1; 2 से कम, इसलिए संयोग हो सकता है)", "en": "Whole record (25 sessions, 85 moves): RSI and BankNifty agreement lead, but with a ride of only 6% (t 1.2 and 1.1; below 2, so it may be chance)"},
+        {"hi": "रोज़ की जाँच का हफ़्ता पूरा। कोड और पाँचों खातों के सौदे का नियम नहीं बदला", "en": "The week of daily checks is complete. Neither the code nor the trading rule of the five accounts changed"},
+    ]},
     {"date": "2026-12-28", "items": [
         {"hi": "ख़ास सौदे के नतीजे के साथ अब समय लिखा है: सुबह का भाव अभी का भाव न समझा जाए", "en": "The special trade's result now shows its time, so the morning price is not taken for the current one"},
         {"hi": "Sensex की जाँचें फिर दर्ज होने लगीं: Yahoo से Sensex का भाव 15 मिनट देर से आता है, इसलिए हर जाँच पुरानी मानकर छोड़ी जा रही थी। अब वह अपने भाव के असली समय पर दर्ज होती है", "en": "Sensex checks are recorded again: Yahoo sends Sensex prices 15 minutes late, so every check was dropped as old. Each is now recorded at the real time of its price"},
