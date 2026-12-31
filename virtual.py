@@ -121,6 +121,13 @@ FREEZE = {"since": "2026-12-23", "decisions": 40}
 # बदलाव की डायरी: every change, newest day first, dated by the day it was made. Shown on the dashboard.
 # Add to today's entry (or a new one on top) with every change; never delete old entries.
 CHANGES = [
+    {"date": "2026-12-31", "items": [
+        {"hi": "आज देखा: 7 चालें (4 ऊपर, 3 नीचे), बार-बार पलटने वाला दिन; NIFTY 25,309.90 पर बंद (+231.25)। BankNifty का साथ सबसे आगे (15%, 3 साथ, 3 उल्टी, 1 छूटी); VWAP सबसे पीछे (-13%); RSI ने सातों छोड़ीं। एक दिन का नतीजा सबूत नहीं है", "en": "Seen today: 7 moves (4 up, 3 down), a choppy day; NIFTY closed at 25,309.90 (+231.25). BankNifty agreement did best (15%, 3 with, 3 against, 1 missed); VWAP did worst (-13%); RSI missed all seven. One day is not proof"},
+        {"hi": "नियम ने कोई सौदा नहीं लिया: 1:15 पर रेंज ऊपर टूटी, पर बड़ा रुझान नीचे का था। बाज़ार उसके बाद और ऊपर गया", "en": "The rule took no trade: the range broke upward at 13:15 against a falling daily trend. The market went on rising"},
+        {"hi": "कुल रिकॉर्ड (26 दिन, 92 चालें): BankNifty का साथ सबसे ऊपर, पर साथ केवल 6% (t 1.3; 2 से कम, इसलिए संयोग हो सकता है)", "en": "Whole record (26 sessions, 92 moves): BankNifty agreement leads, but with a ride of only 6% (t 1.3; below 2, so it may be chance)"},
+        {"hi": "58 बाज़ारों पर वही नियम: आज 14 सौदे बंद, 21% फ़ायदे में, कुल -₹5,028 (आभासी)। 29 दिसंबर से 81 सौदे, t 0.52", "en": "The same rule on 58 markets: 14 trades closed today, 21% gained, ₹5,028 lost in all (virtual). 81 trades since 29 December, t 0.52"},
+        {"hi": "कोड और पाँचों खातों के सौदे का नियम नहीं बदला", "en": "Neither the code nor the trading rule of the five accounts changed"},
+    ]},
     {"date": "2026-12-30", "items": [
         {"hi": "आज देखा: 4 चालें (2 ऊपर, 2 नीचे), एक दिशा वाला दिन। MACD 3 चालों के साथ चला (1 उल्टी); EMA का साथ सबसे ज़्यादा रहा (58%, 2 साथ, 2 छूटीं); कल का हाई-लो सबसे पीछे (-9%)। नियम 1 के साथ चला, 2 उल्टी, 1 छूटी। एक दिन का नतीजा सबूत नहीं है", "en": "Seen today: 4 moves (2 up, 2 down), a trending day. MACD went along with 3 (1 against); EMA had the best ride (58%, 2 with, 2 missed); the previous day's high/low did worst (-9%). The rule went along with 1, against 2, missed 1. One day is not proof"},
         {"hi": "29 दिसंबर को देखा (एक्सपायरी का दिन): 3 चालें (1 ऊपर, 2 नीचे)। BankNifty का साथ और VWAP 2-2 चालों के साथ चले (1-1 उल्टी); Supertrend, RSI और MACD ने तीनों छोड़ीं; नियम 1 साथ, 1 उल्टी, 1 छूटी", "en": "Seen on 29 December (expiry day): 3 moves (1 up, 2 down). BankNifty agreement and VWAP went along with 2 each (1 against each); Supertrend, RSI and MACD missed all three; the rule 1 with, 1 against, 1 missed"},
