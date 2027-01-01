@@ -1,10 +1,17 @@
-# Keeps the free Render instance awake during Indian market hours.
-# Render's free tier sleeps after 15 min idle; a sleeping server records no prices.
-# Runs every 10 min, Mon-Fri, 03:00-10:59 UTC = 08:30-16:29 IST. Free on public repos.
+# Wakes the free Render instance before the Indian market opens; once awake, the server keeps itself
+# awake (keepawake.py). Render's free tier sleeps after 15 min idle; a sleeping server records no prices.
+# GitHub ran the old "every 10 minutes" schedule only about twice a day, so there are now a few separate
+# times at odd minutes: Sunday evening, every early morning before 9:15 IST (03:45 UTC), and during the session.
 name: keep-awake
 on:
   schedule:
-    - cron: "*/10 3-10 * * 1-5"
+    - cron: "37 13,17 * * 0"
+    - cron: "7 0 * * 1-5"
+    - cron: "23 1 * * 1-5"
+    - cron: "41 2 * * 1-5"
+    - cron: "19 3 * * 1-5"
+    - cron: "53 4 * * 1-5"
+    - cron: "11 7 * * 1-5"
   workflow_dispatch:
 jobs:
   ping:

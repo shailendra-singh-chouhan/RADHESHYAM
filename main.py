@@ -12,6 +12,7 @@ from sqlalchemy import text, inspect
 from database import engine, SessionLocal
 from models import Base
 import auth
+import keepawake
 import routes
 import strategy
 import stocks
@@ -94,11 +95,15 @@ async def lifespan(app: FastAPI):
     # Start stock poller
     stocks.start_stock_poller()
 
+    # The free server sleeps without visitors: visit ourselves around market days
+    keepawake.start()
+
     logger.info("All background threads started")
 
     yield
 
     # Shutdown
+    keepawake.stop()
     strategy.stop_background_threads()
     stocks.stop_stock_poller()
     logger.info("GOAT PRO shut down")

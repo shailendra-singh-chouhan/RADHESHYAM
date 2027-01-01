@@ -121,6 +121,11 @@ FREEZE = {"since": "2026-12-23", "decisions": 40}
 # बदलाव की डायरी: every change, newest day first, dated by the day it was made. Shown on the dashboard.
 # Add to today's entry (or a new one on top) with every change; never delete old entries.
 CHANGES = [
+    {"date": "2027-01-01", "items": [
+        {"hi": "गड़बड़ी मिली: दोपहर 2:02 पर सर्वर सोया हुआ था। सोता सर्वर भाव दर्ज नहीं करता और आभासी सौदा भी नहीं ले सकता। उसे जगाने वाला GitHub का काम हर 10 मिनट की जगह दिन में केवल करीब दो बार चल रहा था", "en": "Fault found: at 14:02 the server was asleep. A sleeping server records no prices and can take no virtual trade. The GitHub job meant to wake it ran only about twice a day instead of every 10 minutes"},
+        {"hi": "सुधार: सर्वर बाज़ार वाले दिनों के आसपास हर 10 मिनट में ख़ुद को जगाए रखता है, और GitHub उसे बाज़ार खुलने से पहले कई अलग समय पर जगाता है", "en": "Fixed: around market days the server now keeps itself awake every 10 minutes, and GitHub wakes it at several separate times before the market opens"},
+        {"hi": "जो सौदा सोते समय छूटा, वह बाद में नहीं बनाया गया। पाँचों खातों के सौदे का नियम नहीं बदला", "en": "No trade missed while asleep was made up afterwards. The trading rule of the five accounts did not change"},
+    ]},
     {"date": "2026-12-31", "items": [
         {"hi": "आज देखा: 7 चालें (4 ऊपर, 3 नीचे), बार-बार पलटने वाला दिन; NIFTY 25,309.90 पर बंद (+231.25)। BankNifty का साथ सबसे आगे (15%, 3 साथ, 3 उल्टी, 1 छूटी); VWAP सबसे पीछे (-13%); RSI ने सातों छोड़ीं। एक दिन का नतीजा सबूत नहीं है", "en": "Seen today: 7 moves (4 up, 3 down), a choppy day; NIFTY closed at 25,309.90 (+231.25). BankNifty agreement did best (15%, 3 with, 3 against, 1 missed); VWAP did worst (-13%); RSI missed all seven. One day is not proof"},
         {"hi": "नियम ने कोई सौदा नहीं लिया: 1:15 पर रेंज ऊपर टूटी, पर बड़ा रुझान नीचे का था। बाज़ार उसके बाद और ऊपर गया", "en": "The rule took no trade: the range broke upward at 13:15 against a falling daily trend. The market went on rising"},
